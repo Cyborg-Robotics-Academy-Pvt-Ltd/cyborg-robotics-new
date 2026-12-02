@@ -75,12 +75,12 @@ const COMMUNITY_CARD_CONTENT: Record<
   },
   "Lego-Robotics": {
     title: "Lego-Robotics Community",
-    imageSrc: "/assets/workshops/lego/image.png",
+    imageSrc: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796039812/image_xhem6s.png",
     imageAlt: "Lego robotics community",
   },
   "LEGO Robotics Workshop": {
     title: "Lego-Robotics Workshop Community",
-    imageSrc: "/assets/workshops/lego/image.png",
+    imageSrc: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796039812/image_xhem6s.png",
     imageAlt: "LEGO Robotics workshop",
   },
   "3D Design Workshop": {
@@ -100,32 +100,32 @@ const COMMUNITY_CARD_CONTENT: Record<
   },
   "Google Sites Portfolio Workshop": {
     title: "Google-Site Workshop Community",
-    imageSrc: "/assets/workshops/google-site/Google-Site.png",
+    imageSrc: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796190151/Google-Site_hzxmao.png",
     imageAlt: "Google Site workshop",
   },
   CodeFest: {
     title: "CodeFest Community",
-    imageSrc: "/assets/codefest.png",
+    imageSrc: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796037146/codefest_munppl.png",
     imageAlt: "CodeFest community",
   },
   Codefest: {
     title: "CodeFest Community",
-    imageSrc: "/assets/codefest.png",
+    imageSrc: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796037146/codefest_munppl.png",
     imageAlt: "CodeFest community",
   },
   "CodeFest Challenge": {
     title: "CodeFest Community",
-    imageSrc: "/assets/codefest.png",
+    imageSrc: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796037146/codefest_munppl.png",
     imageAlt: "CodeFest community",
   },
   "Maze Challenge": {
     title: "CodeFest Community",
-    imageSrc: "/assets/codefest.png",
+    imageSrc: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796037146/codefest_munppl.png",
     imageAlt: "CodeFest community",
   },
   "CodeFest 1.0 Maze Challenge": {
     title: "CodeFest Community",
-    imageSrc: "/assets/codefest.png",
+    imageSrc: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796037146/codefest_munppl.png",
     imageAlt: "CodeFest community",
   },
 };

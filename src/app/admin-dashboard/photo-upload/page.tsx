@@ -19,6 +19,7 @@ import Image from "next/image";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { Skeleton } from "@/components/ui/skeleton";
+import CloudinaryVideoUpload from "@/components/admin/CloudinaryVideoUpload";
 
 const PhotoUploadPage = () => {
   const { userRole, loading: authLoading } = useAuth();
@@ -387,6 +388,24 @@ const PhotoUploadPage = () => {
             <p className="text-gray-600">
               Upload and manage photos, gallery images, and home gallery images
             </p>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.05 }}
+            className="bg-white rounded-2xl shadow-lg p-6 mb-8"
+          >
+            <h2 className="text-xl font-semibold text-gray-900 mb-1">
+              Upload Video to Cloudinary
+            </h2>
+            <p className="text-gray-600 mb-4">
+              Videos are compressed to 720p MP4 in your browser, uploaded to Cloudinary, and their URLs are saved in Firebase.
+            </p>
+            <CloudinaryVideoUpload
+              onUploaded={({ id }) => toast.success(`Video URL saved in Firebase (${id})`)}
+              className="space-y-2"
+            />
           </motion.div>
 
           {/* Tab Navigation */}

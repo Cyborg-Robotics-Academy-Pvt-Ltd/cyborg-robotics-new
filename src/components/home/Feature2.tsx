@@ -10,28 +10,24 @@ const Feature2: React.FC = React.memo(() => {
         quote: "Hands-on projects that turn ideas into working creations.",
         icon: Lightbulb,
         glowColor: "#8D0F11",
-        backgroundImage: "/assets/whoarewe/creative.jpg",
       },
       {
         title: "Simplified Education",
         quote: "Clear, step-by-step lessons that make robotics accessible.",
         icon: BookOpen,
         glowColor: "#8D0F11",
-        backgroundImage: "/assets/whoarewe/simplifiededucation.jpg",
       },
       {
         title: "Latest Technology",
         quote: "Practical experience with modern tools like AI and automation.",
         icon: Cpu,
         glowColor: "#8D0F11",
-        backgroundImage: "/assets/whoarewe/latesttechnology.jpg",
       },
       {
         title: "Futuristic Vision",
         quote: "Preparing learners for AI-driven industries of the future.",
         icon: Eye,
         glowColor: "#8D0F11",
-        backgroundImage: "/assets/whoarewe/futuristicvision.jpg",
       },
     ],
     [],
@@ -75,17 +71,6 @@ const Feature2: React.FC = React.memo(() => {
         .feature-card-inner:hover {
           border-color: rgba(141, 15, 17, 0.4);
           background-color: rgba(255, 255, 255, 0.15);
-        }
-
-        .feature-card-bg {
-          transition: all 0.5s ease;
-          opacity: 0;
-          transform: scale(0.9);
-        }
-
-        .feature-card-inner:hover .feature-card-bg {
-          opacity: 0.25;
-          transform: scale(1);
         }
 
         .feature-icon {
@@ -151,17 +136,7 @@ const Feature2: React.FC = React.memo(() => {
             const IconComponent = t.icon;
             return (
               <div key={index} className="feature-card">
-                <div className="group relative flex flex-col items-center overflow-hidden rounded-3xl border border-white/20 bg-white/10 p-6 sm:p-8 text-center shadow-lg backdrop-blur-lg h-full feature-card-inner">
-                  {/* Background image */}
-                  <div
-                    className="absolute inset-0 feature-card-bg"
-                    style={{
-                      backgroundImage: `url(${t.backgroundImage})`,
-                      backgroundSize: "contain",
-                      backgroundRepeat: "no-repeat",
-                      backgroundPosition: "center",
-                    }}
-                  ></div>
+                <div className="group relative flex flex-col items-center overflow-hidden rounded-3xl border border-gray-200 bg-white p-6 sm:p-8 text-center shadow-lg h-full feature-card-inner">
 
                   <div className="relative z-10 w-full flex flex-col items-center">
                     {/* Icon */}

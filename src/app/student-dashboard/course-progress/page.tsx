@@ -800,7 +800,7 @@ const Page = ({
                   {/* Certificate Badge */}
                   {isCertificateIssued && (
                     <Image
-                      src="/assets/certificate.png"
+                      src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796036165/certificate_ijpnjl.png"
                       alt="Certificate"
                       width={56}
                       height={56}

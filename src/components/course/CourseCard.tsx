@@ -132,7 +132,7 @@ const CourseCard = React.memo<CourseCardProps>(
           <div className="absolute top-4 right-4 z-20">
             <div className="relative">
               <Image
-                src="/assets/certificate.png"
+                src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796036165/certificate_ijpnjl.png"
                 alt="Certificate"
                 width={70}
                 height={70}

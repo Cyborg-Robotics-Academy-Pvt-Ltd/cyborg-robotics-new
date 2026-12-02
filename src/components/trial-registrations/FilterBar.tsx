@@ -166,7 +166,7 @@ export function FilterBar({
       <Select value={datePreset} onValueChange={onDatePresetChange}>
         <FilterTrigger icon={Calendar} label="Date range" placeholder="Date range" active={datePreset !== "all"} className="sm:w-40" />
         <SelectContent>
-          <SelectItem value="all">All dates</SelectItem>
+          <SelectItem value="all">All </SelectItem>
           <SelectItem value="today">Today</SelectItem>
           <SelectItem value="7d">Last 7 days</SelectItem>
           <SelectItem value="30d">Last 30 days</SelectItem>

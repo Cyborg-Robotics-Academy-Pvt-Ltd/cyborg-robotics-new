@@ -5,7 +5,7 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Users, Cpu, Code2, Trophy } from "lucide-react";
 
-import bgImage from "@/../public/assets/competition/ftc/ftc-arena-bg.png";
+
 import robotImageAsset from "@/../public/assets/competition/ftc/robotImageSrc.png";
 
 // ============================================================================
@@ -320,7 +320,7 @@ export default function FTCHero({
 
       <div className="absolute inset-0 z-0">
         <Image
-          src={bgImage}
+          src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796033771/ftc-arena-bg_vcq2x0.png"
           alt=""
           fill
           priority

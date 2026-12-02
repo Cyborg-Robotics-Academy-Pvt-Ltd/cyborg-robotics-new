@@ -808,9 +808,18 @@ const AccessControlPageContent = () => {
             updatedAt: new Date(),
           };
           const profileImageValue =
-            editFormData.profileimage || originalData.profileimage;
-          if (profileImageValue !== undefined)
+            editFormData.profileimage !== undefined
+              ? editFormData.profileimage
+              : originalData.profileimage || originalData.imageUrl || originalData.imageUrls?.[0];
+          if (profileImageValue !== undefined) {
             newDocData.profileimage = profileImageValue;
+            newDocData.imageUrl = profileImageValue;
+            if (Array.isArray(originalData.imageUrls)) {
+              newDocData.imageUrls = profileImageValue
+                ? [profileImageValue, ...originalData.imageUrls.slice(1)]
+                : [];
+            }
+          }
           await setDoc(newDocRef, newDocData);
           await deleteDoc(originalDocRef);
         }
@@ -838,6 +847,12 @@ const AccessControlPageContent = () => {
           originalUser.profileimage !== undefined
         )
           updateData.profileimage = originalUser.profileimage;
+        if (originalUser.role === "trainer" && editFormData.profileimage !== undefined) {
+          updateData.imageUrl = editFormData.profileimage;
+          updateData.imageUrls = editFormData.profileimage
+            ? [editFormData.profileimage]
+            : [];
+        }
         if (editFormData.role !== undefined)
           updateData.role = editFormData.role;
         if (originalUser.role === "student") {
@@ -1263,6 +1278,8 @@ const AccessControlPageContent = () => {
     "px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider cursor-pointer select-none";
 
   const editingIsStudent = editModalUser?.role === "student";
+  const editingCanUploadPhoto =
+    editModalUser?.role === "student" || editModalUser?.role === "trainer";
   const editIsLockedSuperAdmin = !!(editModalUser?.superAdmin && !isSuperAdmin);
 
   return (
@@ -1675,7 +1692,7 @@ const AccessControlPageContent = () => {
                   ) : (
                     <User className="w-6 h-6 text-red-700" />
                   )}
-                  {editingIsStudent && (
+                  {editingCanUploadPhoto && (
                     <button
                       type="button"
                       onClick={() => handleOpenPhotoSourceMenu(editModalUser)}
@@ -1700,7 +1717,7 @@ const AccessControlPageContent = () => {
                   <p className="text-xs text-gray-400 truncate">
                     {editModalUser.email}
                   </p>
-                  {editingIsStudent && editFormData.profileimage && (
+                  {editingCanUploadPhoto && editFormData.profileimage && (
                     <button
                       type="button"
                       onClick={() =>
@@ -1717,9 +1734,39 @@ const AccessControlPageContent = () => {
                 </div>
               </div>
 
-              {editingIsStudent && (
+              {editModalUser.role === "trainer" && !editIsLockedSuperAdmin && (
+                <div className="space-y-3">
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5" htmlFor="trainer-profile-image-url">
+                    Trainer image URL
+                  </label>
+                  <input
+                    id="trainer-profile-image-url"
+                    type="url"
+                    value={editFormData.profileimage || ""}
+                    placeholder="https://example.com/trainer-photo.jpg"
+                    onChange={(e) => setEditFormData((prev) => ({ ...prev, profileimage: e.target.value }))}
+                    className="block w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-red-400 focus:ring-2 focus:ring-red-500/10 bg-white"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Use a publicly accessible image URL. Save Changes to apply it.</p>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPhotoSourceMenu(editModalUser)}
+                    disabled={uploadingPhotoForUserId === editModalUser.id}
+                    className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+                  >
+                    {uploadingPhotoForUserId === editModalUser.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Camera className="h-4 w-4" />
+                    )}
+                    Upload or take a photo
+                  </button>
+                </div>
+              )}
+
+              {editingCanUploadPhoto && (
                 <input
-                  id={`student-photo-${editModalUser.id}`}
+                  id={`profile-photo-${editModalUser.id}`}
                   type="file"
                   accept="image/*"
                   className="hidden"
@@ -2085,7 +2132,7 @@ const AccessControlPageContent = () => {
                 Open Camera
               </button>
               <label
-                htmlFor={`student-photo-${photoSourceMenuUserId}`}
+                htmlFor={`profile-photo-${photoSourceMenuUserId}`}
                 className="flex w-full items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 border border-gray-200 rounded-xl hover:bg-gray-50 hover:border-gray-300 transition-all cursor-pointer"
               >
                 <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0">

@@ -146,7 +146,6 @@ const Footer: React.FC<FooterProps> = () => {
                   height={56}
                   alt="Cyborg Robotics Logo"
                   className="relative w-14 h-14 object-contain"
-                  priority
                 />
               </div>
               <div>

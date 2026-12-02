@@ -26,7 +26,6 @@ export default function WhoAreWe() {
               width={60}
               height={60}
               className="w-12 h-12 sm:w-16 sm:h-16"
-              priority
             />
           </div>
         </div>
@@ -136,12 +135,11 @@ export default function WhoAreWe() {
           >
             <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl lg:rounded-4xl aspect-video sm:aspect-square lg:aspect-auto lg:h-96">
               <Image
-                src="/assets/events/competition.png"
+                src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796033415/competition_sb9t3g.png"
                 alt="Cyborg Robotics Academy Competition"
                 fill
                 className="object-cover"
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 600px"
-                priority
               />
             </div>
           </div>

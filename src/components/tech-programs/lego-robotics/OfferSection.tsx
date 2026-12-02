@@ -212,7 +212,7 @@ const OfferSection = () => {
               <Image
                 width={500}
                 height={300}
-                src="/assets/workshops/lego/image.png"
+                src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796039812/image_xhem6s.png"
                 alt="Kids learning with LEGO"
                 className="w-full h-full object-cover"
               />

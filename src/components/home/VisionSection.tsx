@@ -6,12 +6,12 @@ const VisionSection = () => {
   return (
     <div className="relative mx-auto mt-10 aspect-video w-full">
       <Image
-        src="https://res.cloudinary.com/dgbbkclfa/image/upload/v1761889889/To_be_competitive_you_ll_have_to_be_some_version_of_a_cyborg._qafuq5.png"
+       src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796038094/companyvision_fixjt7.png"
         alt="Vision Image"
         fill
-        quality={100}
+        quality={80}
+        sizes="100vw"
         className="object-contain rounded-3xl"
-        priority
       />
     </div>
   );

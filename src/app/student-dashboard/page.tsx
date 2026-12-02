@@ -8,6 +8,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ClipboardList, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { DEFAULT_PROFILE_IMAGE } from "@/lib/profile-image-url";
 import AuthLoadingSpinner from "@/components/AuthLoadingSpinner";
 
 // =========================
@@ -644,7 +645,7 @@ const StudentDashboard = () => {
           {/* Certificate badge */}
           {!completed && course.certificate && (
             <Image
-              src="/assets/certificate.png"
+              src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796036165/certificate_ijpnjl.png"
               alt="Certificate"
               width={64}
               height={64}
@@ -854,14 +855,14 @@ const StudentDashboard = () => {
                       unoptimized
                     />
                   ) : (
-                    <span className="text-black font-bold text-lg">
-                      {getInitials(
-                        studentData?.fullName ||
-                          studentData?.name ||
-                          studentData?.username ||
-                          "S",
-                      )}
-                    </span>
+                    <Image
+                      width={80}
+                      height={80}
+                      src={DEFAULT_PROFILE_IMAGE}
+                      alt={studentData?.fullName || "Student Avatar"}
+                      className="h-full w-full object-cover"
+                      unoptimized
+                    />
                   )}
                 </div>
 

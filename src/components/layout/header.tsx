@@ -23,6 +23,10 @@ import HamburgerButton from "./hamburger-button";
 import { Button } from "../ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth-context";
+import {
+  DEFAULT_PROFILE_IMAGE,
+  getProfileImageUrl,
+} from "@/lib/profile-image-url";
 import { auth, db } from "@/lib/firebase";
 import { enhancedCourseData } from "@/data/enhancedCourseData";
 
@@ -79,7 +83,9 @@ export default function Header() {
   const [openDesktopSubmenu, setOpenDesktopSubmenu] = useState<string | null>(
     null,
   );
-  const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [profileImage, setProfileImage] = useState<string | null>(
+    DEFAULT_PROFILE_IMAGE,
+  );
   const [profileName, setProfileName] = useState("Account");
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -281,7 +287,9 @@ export default function Header() {
 
         const data = userDoc.data();
         const profileImg =
-          data.profileimage || data.imageUrls?.[0] || data.imageUrl || null;
+          getProfileImageUrl(
+            data.profileimage || data.imageUrls?.[0] || data.imageUrl,
+          ) || DEFAULT_PROFILE_IMAGE;
 
         const resolvedName =
           (typeof data.username === "string" && data.username.trim()) ||

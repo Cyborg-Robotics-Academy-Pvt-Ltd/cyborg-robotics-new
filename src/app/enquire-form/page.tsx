@@ -45,10 +45,10 @@ function writeViewAndModeToUrl(view: EnquiryView, mode: LocationFilter, replace 
 }
 
 const Page = () => {
-  const [datePreset, setDatePreset] = useState("30d");
+  const [datePreset, setDatePreset] = useState("all");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
-  const [activeView, setActiveView] = useState<EnquiryView>("analytics");
+  const [activeView, setActiveView] = useState<EnquiryView>("enquiries");
   const dateRange = useMemo(() => {
     const today = istYmd(new Date());
     if (datePreset === "today") return { start: today, end: today };
@@ -118,7 +118,7 @@ const Page = () => {
       const params = new URLSearchParams(window.location.search);
       const requestedView = params.get("view");
       const requestedMode = params.get("mode");
-      const view: EnquiryView = requestedView === "enquiries" ? "enquiries" : "analytics";
+      const view: EnquiryView = requestedView === "analytics" ? "analytics" : "enquiries";
       const mode: LocationFilter = requestedMode === "online" || requestedMode === "offline"
         ? requestedMode
         : "all";

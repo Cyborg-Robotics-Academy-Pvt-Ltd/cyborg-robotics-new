@@ -11,7 +11,7 @@ import {
 import { Box, RotateCcw, ZoomIn, Layers } from "lucide-react";
 
 function PrintedObject() {
-  const { scene } = useGLTF("/model.glb");
+  const { scene } = useGLTF("https://res.cloudinary.com/dqiarwxml/image/upload/v1796038239/model-fast-normal_sitvx8.glb");
   return (
     <Float speed={1.8} rotationIntensity={0.2} floatIntensity={0.35}>
       <primitive

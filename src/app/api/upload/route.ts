@@ -59,24 +59,19 @@ export async function POST(req: Request) {
     
     // If userId and userType are provided, update the user's profile image
     if (userId && userType) {
-      // Determine the collection based on user type
-      let collectionName = "students";
-      switch (userType.toLowerCase()) {
-        case "admin":
-          collectionName = "admins";
-          break;
-        case "trainer":
-          collectionName = "trainers";
-          break;
-        case "student":
-          collectionName = "students";
-          break;
+      const roleCollections: Record<string, string> = {
+        admin: "admins",
+        trainer: "trainers",
+        student: "students",
+        sales: "sales",
+        marketing: "marketing",
+      };
+      const collectionName = roleCollections[userType.toLowerCase()];
+      if (!collectionName) {
+        return new Response(JSON.stringify({ error: "Invalid user type" }), { status: 400 });
       }
-      
-      // Create a document reference to the user
+
       const userDocRef = doc(db, collectionName, userId);
-      
-      // Update the user document with the profile image URL
       await setDoc(userDocRef, { profileimage: imageUrl }, { merge: true });
     } else {
       // Generate a unique ID for Firestore storage

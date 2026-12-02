@@ -9,7 +9,15 @@ import React, {
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  updateDoc,
+  where,
+} from "firebase/firestore";
 import AuthLoadingSpinner from "@/components/AuthLoadingSpinner";
 import Image from "next/image";
 import {
@@ -26,6 +34,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import HangingIdCard from "@/components/lightswind/hanging-id-card";
+import {
+  DEFAULT_PROFILE_IMAGE,
+  getProfileImageUrl,
+} from "@/lib/profile-image-url";
 
 /* ───────────────────────── Types & constants ───────────────────────── */
 
@@ -206,15 +218,23 @@ const UserProfile = () => {
     const fetchProfileData = async () => {
       try {
         setLoading(true);
-        const snap = await getDoc(
-          doc(db, getCollectionName(role), authUser.uid),
-        );
-        if (cancelled) return;
-        if (snap.exists()) {
-          const data = snap.data() as ProfileData;
-          setProfileData(data);
-          setEditedUsername(data.username || "");
+        const collectionName = getCollectionName(role);
+        let snap = await getDoc(doc(db, collectionName, authUser.uid));
+        // Some existing accounts store the UID in a field on an auto-ID
+        // document. Search only this user's role collection in that case.
+        if (!snap.exists()) {
+          const matchingUsers = await getDocs(
+            query(
+              collection(db, collectionName),
+              where("uid", "==", authUser.uid),
+            ),
+          );
+          if (!matchingUsers.empty) snap = matchingUsers.docs[0];
         }
+        if (cancelled) return;
+        const data = (snap.exists() ? snap.data() : {}) as ProfileData;
+        setProfileData(data);
+        setEditedUsername(data.username || "");
       } catch (error) {
         console.error("Error fetching profile data:", error);
       } finally {
@@ -358,9 +378,13 @@ const UserProfile = () => {
     .slice(0, 2);
 
   const profileImageSrc =
-    profileData?.profileimage ||
-    profileData?.imageUrl ||
-    (Array.isArray(profileData?.imageUrls) ? profileData.imageUrls[0] : null);
+    getProfileImageUrl(
+      profileData?.profileimage ||
+        profileData?.imageUrl ||
+        (Array.isArray(profileData?.imageUrls)
+          ? profileData.imageUrls[0]
+          : null),
+    ) || DEFAULT_PROFILE_IMAGE;
 
   const roleLabel = profileData?.superAdmin
     ? "Super admin"

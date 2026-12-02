@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { kv } from "@vercel/kv";
+import { Redis } from "@upstash/redis";
 
 const RESULT_TTL_SECONDS = 5;
 const LOCK_TTL_SECONDS = 15;
@@ -16,6 +16,19 @@ export type PaymentGatewayCacheResult<T> = {
 
 let warnedMissingKv = false;
 let warnedKvFailure = false;
+let redisClient: Redis | null = null;
+
+function getRedisClient() {
+  const url = process.env.KV_REST_API_URL;
+  const token = process.env.KV_REST_API_TOKEN;
+  if (!url || !token) return null;
+
+  if (!redisClient) {
+    redisClient = new Redis({ url, token });
+  }
+
+  return redisClient;
+}
 
 function warnKvFailure(message: string) {
   if (warnedKvFailure) return;
@@ -38,10 +51,11 @@ export async function getPaymentGatewayResult<T>(
   load: () => Promise<T>,
   shouldCache: (value: T) => boolean,
 ): Promise<PaymentGatewayCacheResult<T>> {
-  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
+  const redis = getRedisClient();
+  if (!redis) {
     if (!warnedMissingKv) {
       console.warn(
-        "Payment gateway status cache is disabled: Vercel KV environment variables are missing.",
+        "Payment gateway status cache is disabled: Upstash Redis environment variables are missing.",
       );
       warnedMissingKv = true;
     }
@@ -53,24 +67,28 @@ export async function getPaymentGatewayResult<T>(
   const lockToken = randomUUID();
 
   try {
-    const cached = await kv.get<CachedValue<T>>(resultKey);
+    const cached = await redis.get<CachedValue<T>>(resultKey);
     if (cached && typeof cached === "object" && "value" in cached) {
       return { value: cached.value, inFlight: false, cached: true };
     }
   } catch {
-    warnKvFailure("Vercel KV read failed; payment status is falling back to the gateway.");
+    warnKvFailure(
+      "Upstash Redis read failed; payment status is falling back to the gateway.",
+    );
     return { value: await load(), inFlight: false, cached: false };
   }
 
   let acquired = false;
   try {
     acquired =
-      (await kv.set(lockKey, lockToken, {
+      (await redis.set(lockKey, lockToken, {
         nx: true,
         ex: LOCK_TTL_SECONDS,
       })) === "OK";
   } catch {
-    warnKvFailure("Vercel KV lock failed; payment status is falling back to the gateway.");
+    warnKvFailure(
+      "Upstash Redis lock failed; payment status is falling back to the gateway.",
+    );
     return { value: await load(), inFlight: false, cached: false };
   }
 
@@ -78,13 +96,13 @@ export async function getPaymentGatewayResult<T>(
     try {
       for (let attempt = 0; attempt < WAIT_ATTEMPTS; attempt += 1) {
         await wait(WAIT_INTERVAL_MS);
-        const cached = await kv.get<CachedValue<T>>(resultKey);
+        const cached = await redis.get<CachedValue<T>>(resultKey);
         if (cached && typeof cached === "object" && "value" in cached) {
           return { value: cached.value, inFlight: false, cached: true };
         }
       }
     } catch {
-      warnKvFailure("Vercel KV wait failed while checking payment status.");
+      warnKvFailure("Upstash Redis wait failed while checking payment status.");
     }
 
     // The request holding the short lease is still checking the gateway. Let the
@@ -96,22 +114,22 @@ export async function getPaymentGatewayResult<T>(
     const value = await load();
     if (shouldCache(value)) {
       try {
-        await kv.set(resultKey, { value }, { ex: RESULT_TTL_SECONDS });
+        await redis.set(resultKey, { value }, { ex: RESULT_TTL_SECONDS });
       } catch {
-        warnKvFailure("Vercel KV cache write failed for payment status.");
+        warnKvFailure("Upstash Redis cache write failed for payment status.");
       }
     }
     return { value, inFlight: false, cached: false };
   } finally {
     try {
-      await kv.eval(
+      await redis.eval(
         "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
         [lockKey],
         [lockToken],
       );
     } catch {
       // The lock expires automatically if it cannot be released here.
-      warnKvFailure("Vercel KV lock release failed for payment status.");
+      warnKvFailure("Upstash Redis lock release failed for payment status.");
     }
   }
 }

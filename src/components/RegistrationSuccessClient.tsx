@@ -26,6 +26,7 @@ import Image from "next/image";
 import { CODEFEST_COMPETITION } from "@/lib/codefest-registration-validation";
 import { readOrderId } from "@/lib/order-id-storage";
 import { getWhatsappCommunityInfo } from "@/lib/whatsapp-community";
+import { isTerminalPaymentStatus } from "@/lib/payment-status";
 
 type PaymentStatus = {
   orderId: string;
@@ -36,6 +37,9 @@ type PaymentStatus = {
   courseName?: string;
   studentName?: string;
 };
+
+const PAYMENT_STATUS_POLL_INTERVALS_MS = [3000, 5000, 10000, 20000, 30000];
+const MAX_PAYMENT_STATUS_ATTEMPTS = 20;
 
 const normalizeText = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -101,15 +105,42 @@ export default function RegistrationSuccessClient() {
     }
 
     const controller = new AbortController();
-    let pollInterval: NodeJS.Timeout;
+    let timeout: number | undefined;
+    let attempts = 0;
+    let stopped = false;
+    let pendingDelay: number | undefined;
+
+    const schedule = (delay: number) => {
+      pendingDelay = delay;
+      if (stopped || document.visibilityState === "hidden") return;
+      timeout = window.setTimeout(() => {
+        timeout = undefined;
+        if (document.visibilityState === "hidden") return;
+        pendingDelay = undefined;
+        void load(true);
+      }, delay);
+    };
 
     const load = async (isPoll = false) => {
+      if (stopped || (isPoll && document.visibilityState === "hidden")) return;
+
       try {
         if (!isPoll) setLoading(true);
 
-        const res = await fetch(`/api/payment/status?orderId=${orderId}`, {
-          signal: controller.signal,
-        });
+        // The initial GET reads the saved status. Later checks use one PUT,
+        // which verifies against the payment gateway and returns the status.
+        const res = isPoll
+          ? await fetch("/api/payment/status", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ orderId }),
+              signal: controller.signal,
+              cache: "no-store",
+            })
+          : await fetch(
+              `/api/payment/status?orderId=${encodeURIComponent(orderId)}`,
+              { signal: controller.signal, cache: "no-store" },
+            );
 
         const data = await res.json();
 
@@ -120,41 +151,55 @@ export default function RegistrationSuccessClient() {
         const currentPayment = data.payment;
         setPayment(currentPayment);
 
-        if (currentPayment.status === "PENDING") {
-          fetch("/api/payment/status", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ orderId }),
-          }).catch(() => {});
-        } else {
-          if (pollInterval) clearInterval(pollInterval);
+        if (!isTerminalPaymentStatus(currentPayment.status)) {
+          if (isPoll) attempts += 1;
+          if (attempts < MAX_PAYMENT_STATUS_ATTEMPTS) {
+            const delay = PAYMENT_STATUS_POLL_INTERVALS_MS[
+              Math.min(attempts, PAYMENT_STATUS_POLL_INTERVALS_MS.length - 1)
+            ];
+            schedule(delay);
+          }
         }
       } catch (err) {
-        if ((err as any).name === "AbortError") return;
-        if (!isPoll)
+        if ((err as Error).name === "AbortError" || stopped) return;
+        if (!isPoll) {
           setError(
             err instanceof Error ? err.message : "Failed to load status",
           );
+        } else {
+          attempts += 1;
+          if (attempts < MAX_PAYMENT_STATUS_ATTEMPTS) {
+            const delay = PAYMENT_STATUS_POLL_INTERVALS_MS[
+              Math.min(attempts, PAYMENT_STATUS_POLL_INTERVALS_MS.length - 1)
+            ];
+            schedule(delay);
+          }
+        }
       } finally {
         if (!isPoll) setLoading(false);
       }
     };
 
-    load();
-
-    let pollCount = 0;
-    pollInterval = setInterval(() => {
-      pollCount++;
-      if (pollCount > 10) {
-        clearInterval(pollInterval);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        if (timeout) window.clearTimeout(timeout);
+        timeout = undefined;
         return;
       }
-      load(true);
-    }, 3000);
+
+      if (pendingDelay !== undefined && timeout === undefined) {
+        schedule(pendingDelay);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    void load();
 
     return () => {
+      stopped = true;
+      if (timeout) window.clearTimeout(timeout);
       controller.abort();
-      if (pollInterval) clearInterval(pollInterval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [orderId, orderIdResolved]);
 

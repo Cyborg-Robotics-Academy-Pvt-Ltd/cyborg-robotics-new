@@ -104,6 +104,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import DashboardNotification from "@/components/admin/DashboardNotification";
+import { DEFAULT_PROFILE_IMAGE } from "@/lib/profile-image-url";
 
 // Theme configurations
 const themes: Record<
@@ -661,7 +662,9 @@ const AdminDashboard = () => {
   // State for current date and time
   const [currentDateTime, setCurrentDateTime] = useState(new Date());
   // State for user profile image
-  const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [profileImage, setProfileImage] = useState<string | null>(
+    DEFAULT_PROFILE_IMAGE,
+  );
   // State for user profile data
   const [userProfileData, setUserProfileData] = useState<any>(null);
 
@@ -2688,9 +2691,14 @@ const AdminDashboard = () => {
                         />
                       </div>
                     ) : (
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-red-500 to-red-500 flex items-center justify-center border border-white group-hover:shadow-md transition-shadow duration-200">
-                        <User className="w-4 h-4 text-white" />
-                      </div>
+                      <Image
+                        src={DEFAULT_PROFILE_IMAGE}
+                        alt="Default profile"
+                        width={32}
+                        height={32}
+                        className="h-8 w-8 rounded-full object-cover"
+                        unoptimized
+                      />
                     )}
                   </div>
                 </Link>

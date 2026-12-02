@@ -13,7 +13,7 @@ const Students = () => {
       quote:
         "The drone classes are fun! I learned how drones move, how motors and flight controllers work and how forces like lift help them fly safely.",
       mentor: "Mahvish Fatima",
-      image: "/assets/testimonials/students/ShivaanSharma.jpeg",
+      image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796035624/ShivaanSharma_ualgsy.jpg",
     },
     {
       name: "Arjun Anupkumar",
@@ -21,7 +21,7 @@ const Students = () => {
       quote:
         "I really enjoy drone classes! I learned how the flight controller, motors and propellers work together to make drones fly.",
       mentor: "Mahvish Fatima",
-      image: "/assets/testimonials/students/ArjunAnoopkumar.jpeg",
+      image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796035623/ArjunAnoopkumar_lgtkx6.jpg",
     },
     {
       name: "Adish Bejgamwar",
@@ -29,7 +29,7 @@ const Students = () => {
       quote:
         "Through the 3D + Arduino course, I learned programming, creative design and how to use components in new ways to solve problems.",
       mentor: "Anchal Mishra and Nilesh Jaiswar",
-      image: "/assets/testimonials/students/ADISHBEJGAMWAR.jpg",
+      image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796035623/ADISHBEJGAMWAR_mbuvpw.jpg",
     },
     {
       name: "Mihika Bole",
@@ -37,7 +37,7 @@ const Students = () => {
       quote:
         "Arduino was so much fun! I learned to connect LEDs, motors and sensors and write programs to bring my projects to life.",
       mentor: "Anchal Mishra",
-      image: "/assets/testimonials/students/MIHIKABOLE.jpg",
+      image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796035623/MIHIKABOLE_sckec6.jpg",
     },
     {
       name: "Renea Ovelker",
@@ -45,7 +45,7 @@ const Students = () => {
       quote:
         "3D Designing was amazing! I learned to make functional models in Tinkercad and turn creative ideas into real designs.",
       mentor: "Anchal Mishra",
-      image: "/assets/testimonials/students/RENEAOVELKER.jpg",
+      image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796035623/RENEAOVELKER_qwwxop.jpg",
     },
     {
       name: "Sudarshan Joshi",
@@ -53,7 +53,7 @@ const Students = () => {
       quote:
         "I built robots with 3D Printing and Arduino! Learned coding, design and sensors—turning my ideas into real working models.",
       mentor: "Anchal Mishra and Nilesh Jaiswar",
-      image: "/assets/testimonials/students/SUDARSHANJOSHI.jpg",
+      image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796035623/SUDARSHANJOSHI_l8mql3.jpg",
     },
     {
       name: "Moksh Garg",
@@ -61,7 +61,7 @@ const Students = () => {
       quote:
         "I loved 3D designing! I created my own models and felt proud to see my ideas come to life.",
       mentor: "Nilesh Jaiswar",
-      image: "/assets/testimonials/students/MOKSHGARG.JPG",
+      image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796035623/MOKSHGARG_w9j9ef.jpg",
     },
     {
       name: "Viaan Petti",
@@ -69,7 +69,7 @@ const Students = () => {
       quote:
         "3D designing was so interesting! I learned how to make creative models and solve small design problems confidently.",
       mentor: "Anchal Mishra",
-      image: "/assets/testimonials/students/VIAANPETTI.jpg",
+      image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796035623/VIAANPETTI_wldkfk.jpg",
     },
   ];
 

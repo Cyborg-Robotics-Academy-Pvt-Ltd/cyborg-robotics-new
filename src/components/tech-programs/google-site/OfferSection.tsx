@@ -214,7 +214,7 @@ const GoogleSitesOfferSection = () => {
               />
 
               <Image
-                src="/assets/workshops/google-site/Google-Site.png"
+                src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796190151/Google-Site_hzxmao.png"
                 alt="Students building their portfolio website in the Google Sites workshop"
                 fill
                 className="object-cover"

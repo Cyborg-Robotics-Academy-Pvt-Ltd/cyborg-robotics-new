@@ -74,7 +74,7 @@ export const courseData: Record<string, CourseData> = {
     badge: "Electronics Course",
     description: "Build interactive electronics projects with Arduino programming and hardware integration",
     mode: "Offline",
-   duration: "16 CLASSES (x3 LEVELS) (1 HOUR PER CLASS)",
+    duration: "16 CLASSES (x3 LEVELS) (1 HOUR PER CLASS)",
     syllabusPath: "/assets/pdf/ARDUINO.pdf",
     syllabusFileName: "ARDUINO.pdf",
     imagePath: "/assets/classroom-course/arduino.webp",
@@ -317,7 +317,7 @@ export const courseData: Record<string, CourseData> = {
     duration: "16 CLASSES (x4 LEVELS) (1 HOUR PER CLASS)",
     syllabusPath: "/assets/pdf/EV3 ROBOTICS.pdf",
     syllabusFileName: "ROBOTICS EV3.pdf",
-    imagePath: "/assets/classroom-course/ev3.webp",
+    imagePath: "/assets/classroom-course/ev3.png",
     imageAlt: "Robotics EV3 Course",
     price: 11999,
     originalPrice: 16999,
@@ -866,7 +866,7 @@ export const courseData: Record<string, CourseData> = {
         iconName: "Rocket",
       },
 
-    
+
     ],
     courseOverview: "App Lab teaches students how to create mobile applications using MIT App Inventor and block-based programming. Students learn about user interface design, app testing and mobile app development. This course provides hands-on experience in building functional mobile applications and understanding the app development process.",
   },
@@ -911,4 +911,3 @@ export const courseData: Record<string, CourseData> = {
   //   courseOverview: "Our 3D Printing + Arduino course combines two powerful technologies to create innovative electronic projects. Students learn to design and print custom 3D objects using CAD software, then integrate them with Arduino microcontrollers and electronic components. This course covers everything from basic 3D modeling and printing techniques to Arduino programming and electronics. Students will build complete projects that combine 3D printed parts with sensors, motors, LEDs and other electronic components. By the end of the course, students will have the skills to create their own custom electronic devices with professionally designed enclosures and mechanical parts."
   // }
 }
-  

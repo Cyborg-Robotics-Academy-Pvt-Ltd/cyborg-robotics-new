@@ -54,7 +54,7 @@ const locations: WorkshopLocation[] = [
     totalHours: "36 Hrs",
     ageGroups: ["Age 4+", "Age 7+", "Age 10+"],
     images: [
-      "/assets/workshops/lego/image.png",
+      "https://res.cloudinary.com/dqiarwxml/image/upload/v1796039812/image_xhem6s.png",
       "/assets/workshops/drone/image.png",
       "/assets/online-course/innovation.png",
     ],

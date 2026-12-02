@@ -105,7 +105,7 @@ export default function RewardsSection() {
                 "
               >
                 <Image
-                  src="/assets/codefest/winner-trophy-illustration.png"
+                  src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796037150/winner-trophy-illustration_cobcme.png"
                   alt="Rewards Trophy"
                   fill
                   priority

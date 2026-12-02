@@ -8,7 +8,7 @@ const experiences = [
     title: "Innovative Classrooms",
     description: "Learn robotics concepts in modern smart classrooms.",
     image:
-      "https://www.cyborgrobotics.in/_next/image?url=https%3A%2F%2Fres.cloudinary.com%2Fdgbbkclfa%2Fimage%2Fupload%2Fv1768652658%2Fhmmzpdwmlyi1l2gj9ymb.jpg&w=750&q=75",
+      "https://www.cyborgrobotics.in/_next/image?url=https%3A%2F%2Fres.cloudinary.com%2Ftagraqag%2Fimage%2Fupload%2Fv1768652658%2Fhmmzpdwmlyi1l2gj9ymb.jpg&w=750&q=75",
     themeColor: "0 70% 35%",
   },
   {
@@ -22,7 +22,7 @@ const experiences = [
     title: "3D Printing Studio",
     description: "Design and prototype ideas using 3D printing technology.",
     image:
-      "https://www.cyborgrobotics.in/_next/image?url=https%3A%2F%2Fres.cloudinary.com%2Fdgbbkclfa%2Fimage%2Fupload%2Fv1768652658%2Fkz9qfvpwvdvrcseas4oe.jpg&w=750&q=75",
+      "https://www.cyborgrobotics.in/_next/image?url=https%3A%2F%2Fres.cloudinary.com%2Ftagraqag%2Fimage%2Fupload%2Fv1768652658%2Fkz9qfvpwvdvrcseas4oe.jpg&w=750&q=75",
     themeColor: "30 80% 35%",
   },
   {

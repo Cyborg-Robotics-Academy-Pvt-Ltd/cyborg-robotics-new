@@ -1297,7 +1297,7 @@ export default function Page({ params }: { params: Promise<{ prn: string }> }) {
                             {course.certificate && (
                               <div className="absolute right-10 top-4 z-20 sm:right-12">
                                 <Image
-                                  src="/assets/certificate.png"
+                                  src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796036165/certificate_ijpnjl.png"
                                   alt="Certificate"
                                   width={44}
                                   height={44}

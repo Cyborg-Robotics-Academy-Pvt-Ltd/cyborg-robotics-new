@@ -140,7 +140,7 @@ export default function AboutChallenge() {
               animate="visible"
             >
               <Image
-                src="/assets/codefest/coding-boy-illustration.png"
+                src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796037019/coding-boy-illustration_mpxi13.png"
                 alt={COPY.imageAlt}
                 fill
                 className="object-contain"

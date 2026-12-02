@@ -39,7 +39,7 @@ export default function CompetitionHubPage() {
   // Random competition images
   const competitionImages = [
     {
-      src: "/assets/events/competition.png",
+      src: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796033415/competition_sb9t3g.png",
       alt: "Students in robotics competition",
     },
   ];
@@ -217,7 +217,7 @@ export default function CompetitionHubPage() {
         "FIRST (For Inspiration and Recognition of Science and Technology)",
       description:
         "Team-based robotics competition combining robot design, strategic game play, innovation, and outreach programs.",
-      image: "/assets/events/ftc-thumbnail1.png",
+      image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796037426/ftc-thumbnail1_uxnxid.png",
       icon: Zap,
       iconColor: "text-red-600",
       gradient: "from-red-500 to-red-500",
@@ -813,7 +813,7 @@ export default function CompetitionHubPage() {
                                   `Image failed to load: ${e.currentTarget.src}`,
                                 );
                                 e.currentTarget.src =
-                                  "https://yourdomain.com/assets/events/competition.png";
+                                  "https://res.cloudinary.com/dqiarwxml/image/upload/v1796033415/competition_sb9t3g.png";
                               }}
                             />
                           </motion.div>
@@ -1065,7 +1065,7 @@ export default function CompetitionHubPage() {
                 <div className="relative bg-gradient-to-br from-[#8A2E2E] to-[#a63534] rounded-3xl p-1 shadow-2xl">
                   <div className="bg-white rounded-2xl overflow-hidden aspect-video relative">
                     <Image
-                      src="/assets/events/competition.png"
+                      src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796033415/competition_sb9t3g.png"
                       alt="Students in competition"
                       width={600}
                       height={400}

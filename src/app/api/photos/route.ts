@@ -1,4 +1,4 @@
-import { getFirestore, collection, addDoc, getDocs, query, orderBy, where, doc, getDoc, deleteDoc } from "firebase/firestore";
+import { getFirestore, collection, addDoc, getDocs, query, orderBy, where, doc, getDoc, limit, startAfter } from "firebase/firestore";
 import { app } from '@/lib/firebase';
 
 // Define the Photo type interface
@@ -24,37 +24,49 @@ if (!process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME ||
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const category = searchParams.get('category');
+  const cursor = searchParams.get('cursor');
+  const requestedLimit = Number.parseInt(searchParams.get('limit') || '24', 10);
+  const pageSize = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(requestedLimit, 1), 100)
+    : 24;
 
   try {
     const db = getFirestore(app);
-    let q;
+    const constraints = [];
 
     if (category) {
-      // Query photos by specific category
-      q = query(
-        collection(db, 'photo'),
-        where('category', '==', category),
-        orderBy('uploadedAt', 'desc')
-      );
-    } else {
-      // Query all photos ordered by upload time
-      q = query(
-        collection(db, 'photo'),
-        orderBy('uploadedAt', 'desc')
-      );
+      constraints.push(where('category', '==', category));
+    }
+    constraints.push(orderBy('uploadedAt', 'desc'));
+
+    if (cursor) {
+      const cursorSnapshot = await getDoc(doc(db, 'photo', cursor));
+      if (!cursorSnapshot.exists()) {
+        return new Response(JSON.stringify({ error: 'Invalid cursor' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      constraints.push(startAfter(cursorSnapshot));
     }
 
+    // Fetch one extra document to determine whether another page exists.
+    constraints.push(limit(pageSize + 1));
+    const q = query(collection(db, 'photo'), ...constraints);
+
     const querySnapshot = await getDocs(q);
-    const photos: Photo[] = [];
+    const pageDocs = querySnapshot.docs.slice(0, pageSize);
+    const photos: Photo[] = pageDocs.map((photoDoc) => ({
+      id: photoDoc.id,
+      ...photoDoc.data(),
+    }));
+    const hasMore = querySnapshot.docs.length > pageSize;
 
-    querySnapshot.forEach((doc) => {
-      photos.push({
-        id: doc.id,
-        ...doc.data()
-      });
-    });
-
-    return new Response(JSON.stringify({ photos: photos as Photo[] }), { 
+    return new Response(JSON.stringify({
+      photos,
+      nextCursor: hasMore ? pageDocs[pageDocs.length - 1]?.id ?? null : null,
+      hasMore,
+    }), {
       status: 200,
       headers: {
         'Content-Type': 'application/json',

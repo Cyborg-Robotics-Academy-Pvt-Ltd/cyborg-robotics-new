@@ -54,7 +54,7 @@ export default function CodefestPopup() {
 
               {/* Banner image */}
               <img
-                src="/assets/codefest/codefest-banner.png"
+                src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796037147/codefest-banner_ruhbwy.png"
                 alt="Cyborg Codefest 2025"
                 className="absolute inset-0 h-full w-full object-cover rounded-xl"
                 onError={(e) => (e.currentTarget.style.display = "none")}

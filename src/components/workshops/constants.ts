@@ -204,26 +204,26 @@ export const LOCATIONS: CampLocation[] = [
 ];
 
 export const WORKSHOP_HERO_IMAGES: HeroImageSlide[] = [
-   {
-      src: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1766397913/iuq8qsrh6qjl8yyw1rim.jpg",
-      alt: "LEGO Robotics Workshop 1",
-    },
-    {
-      src: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1768652660/cyguz9zagyyhkiwi2wmx.jpg",
-      alt: "LEGO Robotics Workshop 2",
-    },
-    {
-      src: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1768652660/ovp3syigyxkvw0q4gxyt.jpg",
-      alt: "LEGO Robotics Workshop 3",
-    },
-    {
-      src: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1768652659/vo7lj3pjmseccvf20sgx.jpg",
-      alt: "LEGO Robotics Workshop 4",
-    },
-    {
-      src: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1768651632/fh1qaoyeqztmwytqrqr1.jpg",
-      alt: "LEGO Robotics Workshop 5",
-    },
+  {
+    src: "https://res.cloudinary.com/tagraqag/image/upload/v1766397913/iuq8qsrh6qjl8yyw1rim.jpg",
+    alt: "LEGO Robotics Workshop 1",
+  },
+  {
+    src: "https://res.cloudinary.com/tagraqag/image/upload/v1768652660/cyguz9zagyyhkiwi2wmx.jpg",
+    alt: "LEGO Robotics Workshop 2",
+  },
+  {
+    src: "https://res.cloudinary.com/tagraqag/image/upload/v1768652660/ovp3syigyxkvw0q4gxyt.jpg",
+    alt: "LEGO Robotics Workshop 3",
+  },
+  {
+    src: "https://res.cloudinary.com/tagraqag/image/upload/v1768652659/vo7lj3pjmseccvf20sgx.jpg",
+    alt: "LEGO Robotics Workshop 4",
+  },
+  {
+    src: "https://res.cloudinary.com/tagraqag/image/upload/v1768651632/fh1qaoyeqztmwytqrqr1.jpg",
+    alt: "LEGO Robotics Workshop 5",
+  },
 ];
 
 export const COURSES: Course[] = [
@@ -243,7 +243,7 @@ export const COURSES: Course[] = [
       "Learn motor mechanics",
       "Engineering problem solving",
     ],
-    image: "/assets/workshops/lego/image.png",
+    image: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796039812/image_xhem6s.png",
     duration: "1-1.5 Hr/session",
     ageGroup: "Age 4+",
   },

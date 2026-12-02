@@ -217,16 +217,15 @@ const OfferSection = () => {
               />
 
               <video
-                autoPlay
-                loop
                 muted
                 playsInline
-                preload="auto"
+                controls
+                preload="none"
                 poster="/assets/workshops/3d-printing/3d-printing.gif"
                 className="w-full h-full object-cover"
               >
                 <source
-                  src="/assets/workshops/3d-printing/3d-printing.mp4"
+                  src="https://res.cloudinary.com/dqiarwxml/video/upload/v1796029077/3d-printing_k5cehx.mp4"
                   type="video/mp4"
                 />
               </video>

@@ -24,12 +24,9 @@ export default function Hero() {
           min-h-[calc(80vh-50px)]
           items-center
           overflow-hidden
-          bg-cover
-          bg-center
-          bg-no-repeat
+          bg-white
           mt-12
         "
-        style={{ backgroundImage: "url('/bg1.png')" }}
       >
         {/* MOBILE OVERLAY */}
         <div className="absolute inset-0 bg-white/65 lg:hidden" />
@@ -389,22 +386,3 @@ export default function Hero() {
     </div>
   );
 }
-
-// "use client";
-// import Image from "next/image";
-// import React from "react";
-
-// const Hero = () => {
-//   return (
-//     <div className="min-h-[80vh] flex items-center mt-20 justify-center bg-white">
-//       <Image
-//         src="/robotics-diploma.png"
-//         alt="Cyborg Logo"
-//         width={1280}
-//         height={600}
-//       />
-//     </div>
-//   );
-// };
-
-// export default Hero;

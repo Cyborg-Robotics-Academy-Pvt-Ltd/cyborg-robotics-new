@@ -18,7 +18,7 @@ export default function FutureTech() {
             {/* IMAGE — top on mobile, right on desktop */}
             <div className="relative h-48 lg:h-full lg:order-2">
               <Image
-                src="/assets/robotics-expo-stage.png"
+                src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796036112/robotics-expo-stage_nwabua.png"
                 alt="Future Tech Specialization"
                 fill
                 className="object-cover"

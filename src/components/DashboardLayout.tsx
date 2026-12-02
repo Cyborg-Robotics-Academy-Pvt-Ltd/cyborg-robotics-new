@@ -15,7 +15,14 @@ import logo from "../../public/assets/logo1.png";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+} from "firebase/firestore";
 import {
   BookOpenText,
   CalendarDays,
@@ -33,6 +40,11 @@ import {
 } from "lucide-react";
 import { PanelRightOpen, PanelRightClose } from "@/components/ui/panel-buttons";
 import Link from "next/link";
+import { useAuth } from "@/lib/auth-context";
+import {
+  DEFAULT_PROFILE_IMAGE,
+  getProfileImageUrl,
+} from "@/lib/profile-image-url";
 
 type Role = "admin" | "trainer" | "student" | "sales" | "marketing";
 
@@ -267,9 +279,10 @@ export default function DashboardLayout({
     return true;
   });
 
-  const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [profileImage, setProfileImage] = useState<string>(DEFAULT_PROFILE_IMAGE);
   const [profileEmail, setProfileEmail] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | undefined>(name);
+  const { user } = useAuth();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [hoveredGroup, setHoveredGroup] = useState<string | null>(null);
@@ -300,10 +313,14 @@ export default function DashboardLayout({
   }, [open]);
 
   useEffect(() => {
-    const fetchProfileData = async () => {
-      if (typeof window === "undefined" || !auth) return;
+    setDisplayName(name);
+  }, [name]);
 
-      const currentUser = auth.currentUser;
+  useEffect(() => {
+    const fetchProfileData = async () => {
+      if (typeof window === "undefined" || !user) return;
+
+      const currentUser = user;
       if (currentUser) {
         try {
           // Set email from Firebase auth
@@ -328,28 +345,28 @@ export default function DashboardLayout({
               collectionName = "students";
           }
 
-          const userDocRef = doc(db, collectionName, currentUser.uid);
-          const userDoc = await getDoc(userDocRef);
-
-          if (userDoc.exists()) {
-            const data = userDoc.data();
-            // Check for profile image in different possible fields
-            const profileImg =
-              data.profileimage || data.imageUrls?.[0] || data.imageUrl || null;
-            setProfileImage(profileImg);
-
-            // Update email if it's stored in the document
-            if (data.email) {
-              setProfileEmail(data.email);
-            }
-
-            // Update name if it's stored in the document
-            const documentName =
-              data.name || data.displayName || data.username || data.fullName;
-            if (documentName) {
-              setDisplayName(documentName);
-            }
+          let userDoc = await getDoc(doc(db, collectionName, currentUser.uid));
+          if (!userDoc.exists()) {
+            const matchingUsers = await getDocs(
+              query(
+                collection(db, collectionName),
+                where("uid", "==", currentUser.uid),
+              ),
+            );
+            if (!matchingUsers.empty) userDoc = matchingUsers.docs[0];
           }
+          const data = userDoc.exists() ? userDoc.data() : {};
+
+          setProfileImage(
+            getProfileImageUrl(
+              data.profileimage || data.imageUrls?.[0] || data.imageUrl,
+            ) || DEFAULT_PROFILE_IMAGE,
+          );
+          if (data.email) setProfileEmail(data.email);
+
+          const documentName =
+            data.name || data.displayName || data.username || data.fullName;
+          if (documentName) setDisplayName(documentName);
         } catch (error) {
           console.error("Error fetching profile data:", error);
         }
@@ -357,7 +374,7 @@ export default function DashboardLayout({
     };
 
     fetchProfileData();
-  }, [role]);
+  }, [role, user]);
 
   // Close profile menu when clicking outside
   useEffect(() => {
@@ -601,6 +618,7 @@ export default function DashboardLayout({
                         width={28}
                         height={28}
                         alt="User Profile"
+                        unoptimized
                       />
                     ) : (
                       <div className="h-7 w-7 shrink-0 rounded-full bg-gray-200 flex items-center justify-center text-gray-700 font-medium">
@@ -638,6 +656,7 @@ export default function DashboardLayout({
                             width={48}
                             height={48}
                             alt="User Profile"
+                            unoptimized
                           />
                         ) : (
                           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white bg-opacity-20 text-lg font-bold text-white">
@@ -720,6 +739,7 @@ export default function DashboardLayout({
                       width={32}
                       height={32}
                       alt="User Profile"
+                      unoptimized
                     />
                   ) : (
                     <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-gray-700 font-medium">

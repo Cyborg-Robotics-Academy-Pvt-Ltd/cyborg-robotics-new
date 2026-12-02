@@ -76,7 +76,7 @@ const STORIES: readonly Story[] = [
     quote:
       "What started as an activity became something our child genuinely loved.",
     icon: Sparkles,
-    poster: "/assets/competition/livia.png",
+    poster: "https://res.cloudinary.com/dqiarwxml/image/upload/v1796034197/livia_ksihtq.png",
     posterAlt: "Livia showcasing her robotics journey",
   },
   {

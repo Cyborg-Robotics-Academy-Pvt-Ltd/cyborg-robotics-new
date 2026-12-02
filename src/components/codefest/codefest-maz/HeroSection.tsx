@@ -164,7 +164,7 @@ export default function HeroSection() {
         >
           <div className="relative -z-10 h-[300px] w-full sm:h-[360px] lg:h-[480px]">
             <Image
-              src="/assets/codefest/codefest.png"
+              src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796037146/codefest_munppl.png"
               alt="Maze challenge illustration"
               fill
               className="object-contain scale-125 lg:scale-[1.4]"

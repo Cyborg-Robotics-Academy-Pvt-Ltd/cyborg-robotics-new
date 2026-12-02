@@ -17,7 +17,7 @@ const CTASection = () => {
             <div className="relative flex-shrink-0">
               <div className="absolute inset-0 scale-125 rounded-full bg-orange-300/20 blur-2xl" />
               <Image
-                src="/assets/robot.png"
+                src="https://res.cloudinary.com/dqiarwxml/image/upload/v1796033320/robot_yfkvmk.png"
                 alt="Cyborg Robot"
                 width={220}
                 height={220}

@@ -46,6 +46,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/lib/auth-context";
+import { DEFAULT_PROFILE_IMAGE } from "@/lib/profile-image-url";
 import AuthLoadingSpinner from "@/components/AuthLoadingSpinner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -281,7 +282,9 @@ export default function TrainerDashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [trainerName, setTrainerName] = useState("Trainer");
-  const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [profileImage, setProfileImage] = useState<string | null>(
+    DEFAULT_PROFILE_IMAGE,
+  );
   const [currentDateTime, setCurrentDateTime] = useState(new Date());
   const [overview, setOverview] = useState({
     totalStudents: 0,

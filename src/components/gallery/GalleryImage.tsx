@@ -310,7 +310,7 @@ export default function Gallery() {
       )}
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:gap-4 gap-2">
-        <AnimatePresence mode="wait">
+        <AnimatePresence>
           {selectedImages.map((image, index) => (
             <motion.div
               key={`${image.id}-page-${currentPage}`}

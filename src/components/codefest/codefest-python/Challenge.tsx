@@ -35,8 +35,7 @@ export default function Challenge() {
   return (
     <section
       id="categories"
-      className="relative scroll-mt-24 py-24 overflow-hidden bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: "url('/assets/codefest/challenge-bg.png')" }}
+      className="relative scroll-mt-24 py-24 overflow-hidden bg-[#071426]"
     >
       <div className="relative flex flex-col items-center px-6">
         <div className="w-full max-w-4xl text-center">

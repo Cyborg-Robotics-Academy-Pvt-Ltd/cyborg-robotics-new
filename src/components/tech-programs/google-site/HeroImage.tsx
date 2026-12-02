@@ -138,23 +138,23 @@ const GoogleSitesHero = () => {
   // TODO: Replace with actual Google Sites workshop images from Cloudinary
   const staticImages: StaticImage[] = [
     {
-      url: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1766397913/iuq8qsrh6qjl8yyw1rim.jpg",
+      url: "https://res.cloudinary.com/tagraqag/image/upload/v1766397913/iuq8qsrh6qjl8yyw1rim.jpg",
       alt: "Google Sites Workshop 1",
     },
     {
-      url: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1768652660/cyguz9zagyyhkiwi2wmx.jpg",
+      url: "https://res.cloudinary.com/tagraqag/image/upload/v1768652660/cyguz9zagyyhkiwi2wmx.jpg",
       alt: "Google Sites Workshop 2",
     },
     {
-      url: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1768652660/ovp3syigyxkvw0q4gxyt.jpg",
+      url: "https://res.cloudinary.com/tagraqag/image/upload/v1768652660/ovp3syigyxkvw0q4gxyt.jpg",
       alt: "Google Sites Workshop 3",
     },
     {
-      url: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1768652659/vo7lj3pjmseccvf20sgx.jpg",
+      url: "https://res.cloudinary.com/tagraqag/image/upload/v1768652659/vo7lj3pjmseccvf20sgx.jpg",
       alt: "Google Sites Workshop 4",
     },
     {
-      url: "https://res.cloudinary.com/dgbbkclfa/image/upload/v1768651632/fh1qaoyeqztmwytqrqr1.jpg",
+      url: "https://res.cloudinary.com/tagraqag/image/upload/v1768651632/fh1qaoyeqztmwytqrqr1.jpg",
       alt: "Google Sites Workshop 5",
     },
   ];

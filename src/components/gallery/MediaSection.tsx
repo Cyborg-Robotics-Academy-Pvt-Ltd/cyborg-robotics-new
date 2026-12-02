@@ -170,9 +170,13 @@ const MediaSection = () => {
       // mode in Cloudinary (prevents the unsigned-preset abuse that got the
       // account disabled).
       const timestamp = Math.round(Date.now() / 1000);
+      const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+      if (!uploadPreset) {
+        throw new Error("Cloudinary upload preset is not configured");
+      }
       const paramsToSign = {
         timestamp,
-        upload_preset: "cyborg_robotics",
+        upload_preset: uploadPreset,
       };
 
       if (!auth) {
@@ -203,7 +207,7 @@ const MediaSection = () => {
       const formData = new FormData();
       formData.append("file", uploadFile);
       formData.append("timestamp", String(timestamp));
-      formData.append("upload_preset", "cyborg_robotics");
+      formData.append("upload_preset", uploadPreset);
       formData.append(
         "api_key",
         process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY || "",
@@ -682,6 +686,7 @@ const MediaSection = () => {
                           src={file.preview}
                           alt={file.name}
                           fill
+                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                           className="absolute inset-0 w-full h-full object-cover"
                         />
                       ) : (
@@ -827,6 +832,7 @@ const MediaSection = () => {
                               }
                               alt={img.name || `Image ${index}`}
                               fill
+                              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                               className="absolute inset-0 w-full h-full object-cover rounded"
                             />
                           )}
