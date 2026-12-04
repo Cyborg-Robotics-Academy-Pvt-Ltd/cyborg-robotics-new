@@ -35,6 +35,7 @@ import courses from "../../utils/courses";
 import { app, auth } from "../lib/firebase";
 import { format } from "date-fns";
 import Link from "next/link";
+import { safeWriteStudentActivityLog } from "../lib/student-activity-log";
 
 interface Task {
   task: string;
@@ -235,6 +236,29 @@ const CreateTasks = () => {
         }
 
         await updateDoc(studentRef, { tasks: updatedTasks });
+        const currentUser = auth.currentUser;
+        void safeWriteStudentActivityLog({
+          actorUid: currentUser?.uid || null,
+          actorName:
+            currentUser?.displayName ||
+            currentUser?.email ||
+            currentUser?.uid ||
+            "Unknown user",
+          actorProfileImage: currentUser?.photoURL || null,
+          actorEmail: currentUser?.email || null,
+          actorRole: null,
+          studentId: studentDoc.id,
+          studentName:
+            studentData.fullName ||
+            studentData.name ||
+            studentData.username ||
+            "Unknown student",
+          prnNumber: studentData.PrnNumber,
+          action: editingTask ? "Task updated" : "Task added",
+          details: editingTask
+            ? `"${editingTask.task}" updated to "${task}" for ${course}.`
+            : `"${task}" added for ${course}.`,
+        });
         toast.success(
           editingTask
             ? "Task updated successfully!"
@@ -304,6 +328,27 @@ const CreateTasks = () => {
           ) || [];
 
         await updateDoc(studentRef, { tasks: updatedTasks });
+        const currentUser = auth.currentUser;
+        void safeWriteStudentActivityLog({
+          actorUid: currentUser?.uid || null,
+          actorName:
+            currentUser?.displayName ||
+            currentUser?.email ||
+            currentUser?.uid ||
+            "Unknown user",
+          actorProfileImage: currentUser?.photoURL || null,
+          actorEmail: currentUser?.email || null,
+          actorRole: null,
+          studentId: studentDoc.id,
+          studentName:
+            studentData.fullName ||
+            studentData.name ||
+            studentData.username ||
+            "Unknown student",
+          prnNumber: studentData.PrnNumber,
+          action: "Task deleted",
+          details: `"${taskData.task}" removed from ${taskData.course || "the course"}.`,
+        });
         toast.success("Task deleted successfully!");
         fetchTasks();
       } else {

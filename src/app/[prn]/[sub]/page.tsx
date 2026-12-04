@@ -48,6 +48,7 @@ import Head from "next/head";
 
 import { toast } from "react-hot-toast";
 import Image from "next/image";
+import { safeWriteStudentActivityLog } from "../../../lib/student-activity-log";
 
 // Task type
 interface Task {
@@ -1141,6 +1142,19 @@ const Page = ({
       }
 
       await updateDoc(studentRef, { tasks: currentTasks });
+      void safeWriteStudentActivityLog({
+        actorUid: user?.uid || null,
+        actorName:
+          user?.displayName || user?.email || user?.uid || "Unknown user",
+        actorProfileImage: user?.photoURL || null,
+        actorEmail: user?.email || null,
+        actorRole: userRole,
+        studentId: student.id,
+        studentName: student.username,
+        prnNumber: student.PrnNumber,
+        action: "Task updated",
+        details: `"${editingTask.task.task}" updated to "${editedTask.task}"${editedTask.course ? ` for ${editedTask.course}` : ""}.`,
+      });
 
       setStudent((prev) => (prev ? { ...prev, tasks: currentTasks } : null));
       refreshCourseTaskLists(currentTasks);
@@ -1186,6 +1200,19 @@ const Page = ({
         currentTasks.splice(taskIndex, 1);
 
         await updateDoc(studentRef, { tasks: currentTasks });
+        void safeWriteStudentActivityLog({
+          actorUid: user?.uid || null,
+          actorName:
+            user?.displayName || user?.email || user?.uid || "Unknown user",
+          actorProfileImage: user?.photoURL || null,
+          actorEmail: user?.email || null,
+          actorRole: userRole,
+          studentId: student.id,
+          studentName: student.username,
+          prnNumber: student.PrnNumber,
+          action: "Task deleted",
+          details: `"${task.task}" removed from ${task.course || "the course"}.`,
+        });
 
         // Update local state
         setStudent((prev) => (prev ? { ...prev, tasks: currentTasks } : null));

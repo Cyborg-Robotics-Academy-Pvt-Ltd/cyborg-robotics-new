@@ -1827,7 +1827,10 @@ const Page = () => {
           studentName: selectedStudent.username,
           prnNumber: selectedStudent.PrnNumber,
           action: newTasks.length === 1 ? "Class added" : "Classes added",
-          details: `${newTasks.length} class${newTasks.length === 1 ? "" : "es"} added to ${course}.`,
+          details:
+            newTasks.length === 1
+              ? `Class "${newTasks[0].task}" added to ${course}.`
+              : `${newTasks.map((item) => `"${item.task}"`).join(", ")} added to ${course}.`,
           notificationMessage,
         });
         if (!activitySaved) {
