@@ -321,7 +321,7 @@ export function DesktopTable({
                 <TableHead className={TH}>Lead Outcome</TableHead>
 
                 {hasClosedRows && (
-                  <TableHead className={TH}>Close Remark</TableHead>
+                  <TableHead className={TH}>Close Remark </TableHead>
                 )}
 
                     {!trainerView && !marketingView && (canModify || canDelete) && (
