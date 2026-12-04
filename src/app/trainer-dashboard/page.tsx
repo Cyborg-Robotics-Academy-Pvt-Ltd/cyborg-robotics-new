@@ -46,7 +46,9 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/lib/auth-context";
+import { safeWriteStudentActivityLog } from "@/lib/student-activity-log";
 import { DEFAULT_PROFILE_IMAGE } from "@/lib/profile-image-url";
+import toast from "react-hot-toast";
 import AuthLoadingSpinner from "@/components/AuthLoadingSpinner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -604,6 +606,23 @@ export default function TrainerDashboard() {
             status: "complete",
           },
         ],
+      });
+      void safeWriteStudentActivityLog({
+        actorUid: user.uid,
+        actorName: user.displayName || user.email || user.uid,
+        actorProfileImage: user.photoURL || null,
+        actorEmail: user.email,
+        actorRole: userRole,
+        studentId: classStudent.id,
+        studentName: classStudent.username,
+        prnNumber: classStudent.prnNumber || studentData.PrnNumber || null,
+        action: "Class added",
+        details: `1 class added to ${courseLabel}.`,
+        notificationMessage: `Class "${classTitle}" for ${courseLabel} added for ${classStudent.username}`,
+      }).then((activityLogged) => {
+        if (!activityLogged) {
+          toast.error("Class saved, but activity could not be recorded.");
+        }
       });
 
       setClassStudent(null);

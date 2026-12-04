@@ -10,14 +10,20 @@ import React, {
 import {
   getFirestore,
   collection,
+  getDoc,
   getDocs,
   query,
   where,
   doc,
   updateDoc,
   arrayUnion,
+  orderBy,
+  limit,
+  startAfter,
+  type DocumentData,
+  type QueryDocumentSnapshot,
 } from "firebase/firestore";
-import { app } from "../../lib/firebase";
+import { app, db } from "../../lib/firebase";
 import {
   Search,
   Download,
@@ -37,18 +43,22 @@ import {
   Clock,
   UserCheck,
   BookPlus,
+  History,
+  ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import { MdAdd, MdClose } from "react-icons/md";
 import { format } from "date-fns";
-import toast, { Toaster } from "react-hot-toast";
+import toast from "react-hot-toast";
 import courses from "../../../utils/courses";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import AssignPrnModal from "@/components/AssignPrnModal";
 import { useAuth } from "@/lib/auth-context";
+import { safeWriteStudentActivityLog } from "@/lib/student-activity-log";
+import { showClassActivityToast } from "@/lib/student-activity-toast";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
@@ -119,6 +129,19 @@ interface StudentData {
 
 type ActivityStatus = "active" | "inactive" | "incomplete";
 type FollowUpFilter = "" | "first" | "second" | "not_interested" | "joined";
+
+interface StudentActivityEntry {
+  id: string;
+  actorName: string;
+  actorProfileImage?: string;
+  actorRole?: string | null;
+  studentName: string;
+  studentProfileImage?: string;
+  prnNumber?: string | null;
+  action: string;
+  details: string;
+  createdAt: Date | null;
+}
 
 const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
 const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -510,12 +533,85 @@ const STUDENT_LIST_SEARCH_HISTORY_KEY = "student-list-search-history";
 const STUDENT_LIST_COLUMN_VISIBILITY_STORAGE_KEY =
   "student-list-hidden-columns";
 const MAX_SEARCH_HISTORY_ITEMS = 8;
+const ACTIVITY_PAGE_SIZE = 10;
+const ACTIVITY_ACTOR_COLLECTIONS: Record<string, string> = {
+  admin: "admins",
+  trainer: "trainers",
+  sales: "sales",
+  marketing: "marketing",
+  student: "students",
+};
 const STUDENT_LIST_OPTIONAL_COLUMNS = [
   { id: "course", label: "Course" },
   { id: "trainer", label: "Trainer" },
   { id: "lastClass", label: "Last Class" },
   { id: "remark", label: "Remark" },
 ] as const;
+
+function getActivityInitials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part.charAt(0).toUpperCase())
+      .join("") || "?"
+  );
+}
+
+function StudentActivityAvatar({
+  name,
+  imageUrl,
+}: {
+  name: string;
+  imageUrl?: string;
+}) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  return (
+    <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#9F0712] to-[#6F0710] text-xs font-bold text-white">
+      {imageUrl && !imageFailed ? (
+        <Image
+          src={imageUrl}
+          alt=""
+          fill
+          sizes="40px"
+          className="object-cover"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        getActivityInitials(name)
+      )}
+    </span>
+  );
+}
+
+function ActivityRoleBadge({ role }: { role: string }) {
+  const normalizedRole = role.toLowerCase();
+  const isAdmin = normalizedRole === "admin";
+  const isTrainer = normalizedRole === "trainer";
+  const RoleIcon = isAdmin ? ShieldCheck : isTrainer ? GraduationCap : Users;
+  const roleClassName = isAdmin
+    ? "border-[#9F0712]/20 bg-[#9F0712]/5 text-[#9F0712]"
+    : isTrainer
+      ? "border-sky-200 bg-sky-50 text-sky-700"
+      : "border-gray-200 bg-gray-50 text-gray-600";
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize ${roleClassName}`}
+    >
+      <RoleIcon className="h-3 w-3" aria-hidden="true" />
+      {normalizedRole === "admin"
+        ? "Admin"
+        : normalizedRole === "trainer"
+          ? "Trainer"
+          : role}
+    </span>
+  );
+}
+
 // Reuse list data across route remounts and coalesce simultaneous requests.
 // This cache is memory-only because student records are sensitive.
 const STUDENT_CACHE_TTL_MS = 30_000;
@@ -601,6 +697,17 @@ const Page = () => {
   const [remarkDraft, setRemarkDraft] = useState("");
   const [remarkModalOpen, setRemarkModalOpen] = useState(false);
   const [savingRemark, setSavingRemark] = useState(false);
+  const [activityModalOpen, setActivityModalOpen] = useState(false);
+  const [activityEntries, setActivityEntries] = useState<StudentActivityEntry[]>(
+    [],
+  );
+  const [activitySearch, setActivitySearch] = useState("");
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityHasMore, setActivityHasMore] = useState(false);
+  const [activityError, setActivityError] = useState("");
+  const activityCursor = useRef<QueryDocumentSnapshot<DocumentData> | null>(
+    null,
+  );
   const [followUpDetailStudent, setFollowUpDetailStudent] =
     useState<Student | null>(null);
   const [followUpDateDraft, setFollowUpDateDraft] = useState("");
@@ -1292,6 +1399,158 @@ const Page = () => {
       <ChevronDown className="h-3 w-3 opacity-30" />
     );
 
+  const loadStudentActivity = async (loadMore = false) => {
+    if (activityLoading) return;
+    setActivityLoading(true);
+    setActivityError("");
+
+    try {
+      const activityQuery = loadMore && activityCursor.current
+        ? query(
+            collection(db, "studentActivityLogs"),
+            orderBy("createdAt", "desc"),
+            startAfter(activityCursor.current),
+            limit(ACTIVITY_PAGE_SIZE),
+          )
+        : query(
+            collection(db, "studentActivityLogs"),
+            orderBy("createdAt", "desc"),
+            limit(ACTIVITY_PAGE_SIZE),
+          );
+      const snapshot = await getDocs(activityQuery);
+      const studentsById = new Map(
+        students.map((student): [string, Student] => [student.id, student]),
+      );
+      const actorProfileRefs = new Map<
+        string,
+        { collectionName: string; uid: string }
+      >();
+      snapshot.docs.forEach((activityDoc) => {
+        const data = activityDoc.data();
+        const actorUid =
+          typeof data.actorUid === "string" ? data.actorUid : "";
+        const role =
+          typeof data.actorRole === "string"
+            ? data.actorRole.toLowerCase()
+            : "";
+        const collectionName = ACTIVITY_ACTOR_COLLECTIONS[role];
+        if (
+          actorUid &&
+          collectionName &&
+          typeof data.actorProfileImage !== "string"
+        ) {
+          actorProfileRefs.set(`${collectionName}/${actorUid}`, {
+            collectionName,
+            uid: actorUid,
+          });
+        }
+      });
+      const actorProfileRefEntries = [...actorProfileRefs.entries()];
+      const actorProfileImages = new Map<string, string>();
+      const actorProfileResults = await Promise.allSettled(
+        actorProfileRefEntries.map(async ([key, profileRef]) => {
+          const actorSnapshot = await getDoc(
+            doc(db, profileRef.collectionName, profileRef.uid),
+          );
+          const actorData = actorSnapshot.data();
+          const image =
+            actorData?.profileimage ||
+            actorData?.profileImage ||
+            actorData?.imageUrl ||
+            actorData?.imageUrls?.[0] ||
+            "";
+          return { key, image: typeof image === "string" ? image : "" };
+        }),
+      );
+      actorProfileResults.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          if (result.value.image) {
+            actorProfileImages.set(result.value.key, result.value.image);
+          }
+        } else {
+          console.error(
+            `Failed to load activity actor profile ${actorProfileRefEntries[index][1].uid}:`,
+            result.reason,
+          );
+        }
+      });
+      const entries = snapshot.docs.map((entry) => {
+        const data = entry.data();
+        const studentId =
+          typeof data.studentId === "string" ? data.studentId : "";
+        const actorUid =
+          typeof data.actorUid === "string" ? data.actorUid : "";
+        const actorRole =
+          typeof data.actorRole === "string" ? data.actorRole.toLowerCase() : "";
+        const actorCollection = ACTIVITY_ACTOR_COLLECTIONS[actorRole];
+        const actorProfileKey =
+          actorCollection && actorUid
+            ? `${actorCollection}/${actorUid}`
+            : "";
+        const createdAtValue = data.createdAt;
+        const createdAt =
+          createdAtValue && typeof createdAtValue.toDate === "function"
+            ? createdAtValue.toDate()
+            : null;
+
+        return {
+          id: entry.id,
+          actorName: data.actorName || "Unknown user",
+          actorProfileImage:
+            data.actorProfileImage ||
+            (actorProfileKey ? actorProfileImages.get(actorProfileKey) : ""),
+          actorRole: data.actorRole || null,
+          studentName: data.studentName || "Unknown student",
+          studentProfileImage: studentsById.get(studentId)?.profileimage,
+          prnNumber: data.prnNumber || null,
+          action: data.action || "Student updated",
+          details: data.details || "",
+          createdAt,
+        } satisfies StudentActivityEntry;
+      });
+
+      activityCursor.current =
+        snapshot.docs[snapshot.docs.length - 1] || null;
+      setActivityEntries((previous) =>
+        loadMore ? [...previous, ...entries] : entries,
+      );
+      setActivityHasMore(snapshot.docs.length === ACTIVITY_PAGE_SIZE);
+    } catch (error) {
+      console.error("Failed to load student activity:", error);
+      setActivityError("Could not load activity history. Please try again.");
+    } finally {
+      setActivityLoading(false);
+    }
+  };
+
+  const recordStudentActivity = async (
+    event: Omit<
+      Parameters<typeof safeWriteStudentActivityLog>[0],
+      "actorUid" | "actorName" | "actorEmail" | "actorRole"
+    >,
+  ): Promise<boolean> => {
+    const saved = await safeWriteStudentActivityLog({
+      ...event,
+      actorUid: user?.uid || null,
+      actorName:
+        user?.displayName || user?.email || user?.uid || "Unknown user",
+      actorProfileImage: user?.photoURL || null,
+      actorEmail: user?.email || null,
+      actorRole: userRole,
+    });
+
+    if (!saved) {
+      toast.error("Student change saved, but activity could not be recorded.");
+      return false;
+    }
+
+    if (activityModalOpen) {
+      activityCursor.current = null;
+      void loadStudentActivity();
+    }
+    return true;
+  };
+
   // ── ALL data mutation functions PRESERVED ──────────────────────────────────
   const handleAssignTrainerToCourse = async () => {
     if (
@@ -1321,6 +1580,20 @@ const Page = () => {
       });
       await updateDoc(doc(db, "students", selectedStudentForTrainer.id), {
         courses: updatedCourses,
+      });
+      recordStudentActivity({
+        studentId: selectedStudentForTrainer.id,
+        studentName: selectedStudentForTrainer.username,
+        prnNumber: selectedStudentForTrainer.PrnNumber,
+        action: "Trainer assigned",
+        details: `${selectedCourseForTrainer.name || "Course"} (level ${
+          selectedCourseForTrainer.level || "—"
+        }) assigned to ${
+          trainers.find((trainer) => trainer.id === selectedTrainer)?.name ||
+          trainers.find((trainer) => trainer.id === selectedTrainer)?.username ||
+          trainers.find((trainer) => trainer.id === selectedTrainer)?.email ||
+          "selected trainer"
+        }.`,
       });
       setStudents((prev) =>
         prev.map((s) =>
@@ -1545,11 +1818,24 @@ const Page = () => {
         await updateDoc(ref, {
           tasks: [...(d.tasks || []), ...newTasks],
         });
-        toast.success(
+        const notificationMessage =
           newTasks.length === 1
             ? `Class "${newTasks[0].task}" for ${course} added for ${selectedStudent.username}`
-            : `${newTasks.length} classes added for ${selectedStudent.username}`,
-        );
+            : `${newTasks.length} classes added for ${selectedStudent.username}`;
+        const activitySaved = await recordStudentActivity({
+          studentId: ref.id,
+          studentName: selectedStudent.username,
+          prnNumber: selectedStudent.PrnNumber,
+          action: newTasks.length === 1 ? "Class added" : "Classes added",
+          details: `${newTasks.length} class${newTasks.length === 1 ? "" : "es"} added to ${course}.`,
+          notificationMessage,
+        });
+        if (!activitySaved) {
+          showClassActivityToast(
+            notificationMessage,
+            user?.displayName || user?.email || user?.uid || "Unknown user",
+          );
+        }
         setIsModalOpen(false);
         resetForm();
         await fetchStudents(true);
@@ -1634,6 +1920,15 @@ const Page = () => {
         remark: trimmedRemark,
         remarkUpdatedAt,
         ...followUpPayload,
+      });
+      recordStudentActivity({
+        studentId: remarkStudent.id,
+        studentName: remarkStudent.username,
+        prnNumber: remarkStudent.PrnNumber,
+        action: usesFollowUp ? "Follow-up updated" : "Remark updated",
+        details: usesFollowUp
+          ? `Follow-up stage set to ${nextFollowUpStage.replaceAll("_", " ")}.`
+          : "Student remark updated.",
       });
       // The current page state is updated below; discard the shared snapshot
       // so a later visit reloads the changed remark immediately.
@@ -1728,6 +2023,13 @@ const Page = () => {
         await updateDoc(doc(db, "students", snap.docs[0].id), {
           courses: current,
         });
+        recordStudentActivity({
+          studentId: snap.docs[0].id,
+          studentName: editingStudent.username,
+          prnNumber: editingStudent.PrnNumber,
+          action: "Course updated",
+          details: `${editCourseFields.name.trim()} (level ${editCourseFields.level.trim()}, class ${editCourseFields.classNumber.trim()}) updated.`,
+        });
         toast.success("Course updated!");
         setEditingCourseIndex(null);
         await fetchStudents(true);
@@ -1755,6 +2057,17 @@ const Page = () => {
         current.splice(idx, 1);
         await updateDoc(doc(db, "students", snap.docs[0].id), {
           courses: current,
+        });
+        const deletedCourse = editingStudent.courses[idx];
+        recordStudentActivity({
+          studentId: snap.docs[0].id,
+          studentName: editingStudent.username,
+          prnNumber: editingStudent.PrnNumber,
+          action: "Course deleted",
+          details:
+            typeof deletedCourse === "string"
+              ? `${deletedCourse} removed.`
+              : `${deletedCourse?.name || "Course"} (level ${deletedCourse?.level || "—"}) removed.`,
         });
         toast.success("Course deleted!");
         setEditingStudent((prev) => {
@@ -1841,6 +2154,26 @@ const Page = () => {
     },
     [getActiveTrainerAllocations],
   );
+
+  const filteredActivityEntries = useMemo(() => {
+    const searchTerm = activitySearch.trim().toLocaleLowerCase();
+    if (!searchTerm) return activityEntries;
+
+    return activityEntries.filter((entry) =>
+      [
+        entry.actorName,
+        entry.actorRole,
+        entry.studentName,
+        entry.prnNumber,
+        entry.action,
+        entry.details,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase()
+        .includes(searchTerm),
+    );
+  }, [activityEntries, activitySearch]);
 
   // ── Tabs ───────────────────────────────────────────────────────────────────
   const TABS = [
@@ -2119,6 +2452,18 @@ const Page = () => {
                   ))}
                 </div>
               </details>
+              <Btn
+                variant="primary"
+                size="sm"
+                className="!bg-red-800 !text-white !border-red-800 hover:!bg-red-900"
+                onClick={() => {
+                  setActivityModalOpen(true);
+                  activityCursor.current = null;
+                  void loadStudentActivity();
+                }}
+              >
+                <History className="h-3.5 w-3.5" /> Activity
+              </Btn>
             </div>
           </div>
         </div>
@@ -2825,19 +3170,179 @@ const Page = () => {
         </div>
       </div>
 
-      <Toaster
-        position="bottom-right"
-        toastOptions={{
-          style: {
-            background: "#1f2937",
-            color: "white",
-            fontSize: "13px",
-            borderRadius: "10px",
-          },
-          success: { style: { background: "#065f46" } },
-          error: { style: { background: "#9F0712" } },
-        }}
-      />
+      <Modal
+        open={activityModalOpen}
+        onClose={() => setActivityModalOpen(false)}
+        title={
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#9F0712]/10 text-[#9F0712]">
+              <History className="h-4 w-4" />
+            </span>
+            <span>
+              <span className="block text-sm font-bold text-gray-900">
+                Student activity
+              </span>
+              <span className="mt-0.5 block text-xs font-normal text-gray-500">
+                Recent changes to student records
+              </span>
+            </span>
+          </div>
+        }
+        width="max-w-2xl"
+      >
+        <div className="space-y-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              type="search"
+              value={activitySearch}
+              onChange={(event) => setActivitySearch(event.target.value)}
+              placeholder="Search by student, actor, action, or PRN"
+              aria-label="Search student activity"
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#9F0712] focus:bg-white focus:ring-2 focus:ring-[#9F0712]/10"
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold text-gray-800">Recent updates</p>
+            {activityEntries.length > 0 && (
+              <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-600">
+                {activitySearch.trim()
+                  ? `${filteredActivityEntries.length} matches`
+                  : `${activityEntries.length} loaded`}
+              </span>
+            )}
+          </div>
+          {filteredActivityEntries.map((entry) => (
+            <article
+              key={entry.id}
+              className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-gray-300"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#9F0712]/10 text-[#9F0712]">
+                  <History className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <span className="inline-flex max-w-full rounded-full bg-[#9F0712]/5 px-2.5 py-1 text-xs font-semibold text-[#9F0712]">
+                        {entry.action}
+                      </span>
+                      <div className="mt-2 flex items-center gap-2.5">
+                        <StudentActivityAvatar
+                          name={entry.studentName}
+                          imageUrl={entry.studentProfileImage}
+                        />
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-semibold text-gray-900">
+                            {entry.studentName}
+                          </p>
+                          {entry.prnNumber && (
+                            <p className="mt-0.5 text-xs text-gray-500">
+                              PRN {entry.prnNumber}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-gray-500">
+                      <Clock className="h-3.5 w-3.5" />
+                      {entry.createdAt
+                        ? `${format(entry.createdAt, "d MMM yyyy").toLowerCase()} · ${format(entry.createdAt, "h:mm a").toLowerCase()}`
+                        : "Time unavailable"}
+                    </span>
+                  </div>
+                  {entry.details && (
+                    <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2.5 text-xs leading-5 text-gray-600">
+                      {entry.details}
+                    </p>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <StudentActivityAvatar
+                      name={entry.actorName}
+                      imageUrl={entry.actorProfileImage}
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-[10px] font-medium uppercase tracking-wide text-gray-400">
+                        Changed by
+                      </span>
+                      <span className="block break-words text-xs font-bold text-gray-800">
+                        {entry.actorName}
+                      </span>
+                    </span>
+                    {entry.actorRole && (
+                      <ActivityRoleBadge role={entry.actorRole} />
+                    )}
+                  </div>
+                </div>
+              </div>
+            </article>
+          ))}
+
+          {activityLoading && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-center gap-2 py-5 text-sm font-medium text-gray-500"
+            >
+              <RefreshCw className="h-4 w-4 animate-spin text-red-800" />
+              <span>Loading activity…</span>
+            </div>
+          )}
+          {!activityLoading && activityError && (
+            <div className="py-4 text-center">
+              <p className="text-sm text-red-700">{activityError}</p>
+              <Btn
+                variant="ghost"
+                size="sm"
+                className="mt-2"
+                onClick={() => {
+                  activityCursor.current = null;
+                  void loadStudentActivity();
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> Retry
+              </Btn>
+            </div>
+          )}
+          {!activityLoading && !activityError && activityEntries.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-gray-300 bg-gray-50 px-6 py-10 text-center">
+              <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-gray-400 shadow-sm">
+                <History className="h-5 w-5" />
+              </span>
+              <p className="mt-3 text-sm font-semibold text-gray-800">
+                No activity yet
+              </p>
+              <p className="mt-1 text-xs text-gray-500">
+                Student record changes will appear here.
+              </p>
+            </div>
+          )}
+          {!activityLoading &&
+            !activityError &&
+            activityEntries.length > 0 &&
+            filteredActivityEntries.length === 0 && (
+              <div className="rounded-2xl border border-dashed border-gray-300 bg-gray-50 px-6 py-8 text-center">
+                <p className="text-sm font-semibold text-gray-800">
+                  No matching activity
+                </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  Try another student, actor, action, or PRN.
+                </p>
+              </div>
+            )}
+          {!activityLoading && activityHasMore && (
+            <div className="flex justify-center pt-2">
+              <Btn
+                variant="ghost"
+                size="sm"
+                onClick={() => void loadStudentActivity(true)}
+              >
+                See 10 more activities
+              </Btn>
+            </div>
+          )}
+        </div>
+      </Modal>
 
       {/* ════════════════════════════════════════════════════════════════════ */}
       {/* MODALS                                                               */}
@@ -3195,6 +3700,13 @@ const Page = () => {
                         completed: newCourseFields.completed,
                         startDate: newCourseFields.startDate,
                       }),
+                    });
+                    recordStudentActivity({
+                      studentId: snap.docs[0].id,
+                      studentName: courseStudent.username,
+                      prnNumber: courseStudent.PrnNumber,
+                      action: "Course added",
+                      details: `${newCourseFields.name.trim()} (level ${newCourseFields.level.trim()}, class ${newCourseFields.classNumber.trim()}) added.`,
                     });
                     toast.success("Course added!");
                     setShowNewCourseModal(false);

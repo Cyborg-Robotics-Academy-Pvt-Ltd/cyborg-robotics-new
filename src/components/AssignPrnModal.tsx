@@ -6,6 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "react-hot-toast";
 import { db } from "@/lib/firebase";
+import { useAuth } from "@/lib/auth-context";
+import { safeWriteStudentActivityLog } from "@/lib/student-activity-log";
 import { cachedFirestoreRead } from "@/lib/firestore-read-cache";
 import {
   collection,
@@ -28,6 +30,7 @@ const AssignPrnModal: React.FC<AssignPrnModalProps> = ({
   onClose,
   onAssign,
 }) => {
+  const { user, userRole } = useAuth();
   const [searchTerm, setSearchTerm] = useState(""); // Changed to a general search term
   const [studentEmail, setStudentEmail] = useState("");
   const [prnNumber, setPrnNumber] = useState("");
@@ -253,6 +256,29 @@ const AssignPrnModal: React.FC<AssignPrnModalProps> = ({
       });
 
       toast.success("PRN number assigned successfully!");
+      const studentData = studentDoc.data();
+      void safeWriteStudentActivityLog({
+        actorUid: user?.uid || null,
+        actorName:
+          user?.displayName || user?.email || user?.uid || "Unknown user",
+        actorProfileImage: user?.photoURL || null,
+        actorEmail: user?.email || null,
+        actorRole: userRole,
+        studentId: studentDoc.id,
+        studentName:
+          studentName ||
+          studentData.name ||
+          studentData.fullName ||
+          studentData.username ||
+          "Unknown student",
+        prnNumber: prnWithPrefix,
+        action: "PRN assigned",
+        details: `PRN ${prnWithPrefix} assigned to the student.`,
+      }).then((activityLogged) => {
+        if (!activityLogged) {
+          toast.error("PRN was assigned, but activity could not be recorded.");
+        }
+      });
       setSearchTerm(""); // Clear search term
       setStudentEmail("");
       setPrnNumber("");

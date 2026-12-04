@@ -114,7 +114,6 @@ export function MobileCard({
   const displayLocation = getDisplayLocation(registration);
 
   const isShow = registration.status === "show";
-  const isClosed = registration.leadOutcome === "closed";
 
   const saveCounsellor = () => {
     onCounsellorRemarkSave(registration.id, counsellorValue);
@@ -439,9 +438,7 @@ export function MobileCard({
         </div>
       </div>}
 
-      {/* CLOSE REMARK — only when leadOutcome === closed */}
-
-      {!trainerView && isClosed && (
+      {!trainerView && (
         <div className="mt-3 rounded-lg border border-stone-200 bg-stone-50 p-3">
           {editingClose && canModify ? (
             <div className="space-y-2">
@@ -449,7 +446,7 @@ export function MobileCard({
                 autoFocus
                 value={closeValue}
                 onChange={(event) => setCloseValue(event.target.value)}
-                placeholder="Reason for closing..."
+                placeholder="Add lead outcome remark..."
                 className="bg-white"
               />
 

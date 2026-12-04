@@ -21,7 +21,6 @@ import {
 type Props = {
   registrations: TrialRegistration[];
   hasShowRows: boolean;
-  hasClosedRows: boolean;
   canModify: boolean;
   trainerView: boolean;
   marketingView: boolean;
@@ -60,7 +59,6 @@ const TRAINER_COLUMN_VISIBILITY_STORAGE_KEY = "trial-registrations-trainer-hidde
 export function DesktopTable({
   registrations,
   hasShowRows,
-  hasClosedRows,
   canModify,
   trainerView,
   marketingView,
@@ -139,7 +137,7 @@ export function DesktopTable({
         "leadTemp",
         "nextFollowUp",
         "leadOutcome",
-        ...(hasClosedRows ? ["closeRemark"] : []),
+        "closeRemark",
         ...(!trainerView && !marketingView && (canModify || canDelete) ? ["actions"] : []),
       ];
   const columnLabels: Record<string, string> = {
@@ -178,7 +176,7 @@ export function DesktopTable({
     const observer = new ResizeObserver(updateWidth);
     observer.observe(table);
     return () => observer.disconnect();
-  }, [registrations.length, hasShowRows, hasClosedRows, hiddenColumns]);
+  }, [registrations.length, hasShowRows, hiddenColumns]);
 
   const syncScroll = (source: "top" | "table") => {
     const top = topScrollRef.current;
@@ -320,9 +318,7 @@ export function DesktopTable({
                 <TableHead className={TH}>Next Follow-up</TableHead>
                 <TableHead className={TH}>Lead Outcome</TableHead>
 
-                {hasClosedRows && (
-                  <TableHead className={TH}>Lead Outcome Remark</TableHead>
-                )}
+                <TableHead className={TH}>Lead Outcome Remark</TableHead>
 
                     {!trainerView && !marketingView && (canModify || canDelete) && (
                       <TableHead className={`${TH} text-right`}>Actions</TableHead>
@@ -338,7 +334,6 @@ export function DesktopTable({
                   registration={registration}
                   rowNumber={index + 1}
                   hasShowRows={hasShowRows}
-                  hasClosedRows={hasClosedRows}
                   canModify={canModify}
                   trainerView={trainerView}
                   marketingView={marketingView}

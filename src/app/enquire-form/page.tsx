@@ -261,14 +261,6 @@ const Page = () => {
     [filtered],
   );
 
-  const hasClosedRows = useMemo(
-    () =>
-      filtered.some(
-        (registration: any) => registration.leadOutcome === "closed",
-      ),
-    [filtered],
-  );
-
   /* LOADING */
 
   if (loading) {
@@ -437,7 +429,6 @@ const Page = () => {
             <DesktopTable
               registrations={paginatedRegistrations}
               hasShowRows={hasShowRows}
-              hasClosedRows={hasClosedRows}
               canModify={canModify}
               trainerView={trainerView}
               marketingView={marketingView}

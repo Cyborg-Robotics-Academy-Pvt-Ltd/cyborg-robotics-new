@@ -63,7 +63,6 @@ type Props = {
   rowNumber: number;
   visibleColumnCount: number;
   hasShowRows: boolean;
-  hasClosedRows: boolean;
   canModify: boolean;
   trainerView: boolean;
   marketingView: boolean;
@@ -341,7 +340,6 @@ function DesktopRowImpl({
   rowNumber,
   visibleColumnCount,
   hasShowRows,
-  hasClosedRows,
   canModify,
   trainerView,
   marketingView,
@@ -925,27 +923,16 @@ function DesktopRowImpl({
         </Select>
       </TableCell>
 
-      {/* CLOSE REMARK — column only when at least one visible row is
-          "closed"; cell content only when THIS row is "closed" */}
-
-      {hasClosedRows && (
-        <TableCell className="min-w-[200px]">
-          {isClosed ? (
-            <InlineRemark
-              value={registration.closeRemark || ""}
-              label="Lead outcome remark"
-              placeholder="Reason for closing…"
-              emptyLabel="Add lead outcome remark"
-              canEdit={canEditTable}
-              onSave={saveClose}
-            />
-          ) : (
-            <span aria-hidden className="px-1.5 text-stone-300">
-              —
-            </span>
-          )}
-        </TableCell>
-      )}
+      <TableCell className="min-w-[200px]">
+        <InlineRemark
+          value={registration.closeRemark || ""}
+          label="Lead outcome remark"
+          placeholder="Add lead outcome remark…"
+          emptyLabel="Add lead outcome remark"
+          canEdit={canEditTable}
+          onSave={saveClose}
+        />
+      </TableCell>
 
       {/* ACTIONS */}
 
