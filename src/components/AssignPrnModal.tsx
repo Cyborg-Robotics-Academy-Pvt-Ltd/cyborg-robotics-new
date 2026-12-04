@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "react-hot-toast";
 import { db } from "@/lib/firebase";
+import { cachedFirestoreRead } from "@/lib/firestore-read-cache";
 import {
   collection,
   query,
@@ -58,7 +59,10 @@ const AssignPrnModal: React.FC<AssignPrnModalProps> = ({
     setIsSearching(true);
     try {
       const studentsRef = collection(db, "students");
-      const allStudentsSnapshot = await getDocs(studentsRef);
+      const allStudentsSnapshot = await cachedFirestoreRead(
+        "students:assign-prn-search",
+        () => getDocs(studentsRef),
+      );
 
       // Filter students based on the search term
       const filteredStudents = allStudentsSnapshot.docs
@@ -144,7 +148,10 @@ const AssignPrnModal: React.FC<AssignPrnModalProps> = ({
       // If not found by email or not an email, try to find by name
       if (!querySnapshot || querySnapshot.empty) {
         // Search for students by name (full name, username, or name fields)
-        querySnapshot = await getDocs(studentsRef);
+        querySnapshot = await cachedFirestoreRead(
+          "students:assign-prn-search",
+          () => getDocs(studentsRef),
+        );
 
         // Filter clientside since Firestore doesn't support OR queries easily
         const matchingDocs = querySnapshot.docs.filter((doc) => {

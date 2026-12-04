@@ -91,7 +91,11 @@ export function getLocationType(registration: TrialRegistration): LocationType {
 
 export function getRegistrationCenter(
   registration: TrialRegistration,
-): Exclude<CenterFilter, "all"> | null {
+): Exclude<CenterFilter, "all"> | "unable-to-visit-hq" | null {
+  if (registration.preferredCenter === "unable-to-visit-hq") {
+    return "unable-to-visit-hq";
+  }
+
   const centerIds = [
     "kalyani-nagar-pune",
     "kharadi-pune",

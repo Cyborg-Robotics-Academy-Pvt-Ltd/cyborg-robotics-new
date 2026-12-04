@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 
-import { adminDb } from "@/lib/firebase-admin";
+import { adminAuth, adminDb } from "@/lib/firebase-admin";
 import {
   EnquireFormAccessError,
   requireEnquireFormTrialSlotEditor,
@@ -44,7 +44,10 @@ function registrationDateInIndia() {
 
 export async function POST(request: Request) {
   try {
-    await requireEnquireFormTrialSlotEditor(request);
+    const actor = await requireEnquireFormTrialSlotEditor(request);
+    const user = await adminAuth.getUser(actor.uid).catch(() => null);
+    const actorName =
+      user?.displayName?.trim() || user?.email?.split("@")[0] || actor.uid;
 
     const body = (await request.json()) as Record<string, unknown>;
     const studentName = getString(body.studentName);
@@ -63,7 +66,7 @@ export async function POST(request: Request) {
       age < 4 ||
       age > 18 ||
       !/^\d{10}$/.test(contactNumber) ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      (email !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
       !location ||
       !Number.isFinite(latitude) ||
       !Number.isFinite(longitude) ||
@@ -120,10 +123,16 @@ export async function POST(request: Request) {
       : locationResult.trialMode === "offline"
         ? DEFAULT_OFFLINE_TRIAL_SLOTS
         : DEFAULT_ONLINE_TRIAL_SLOTS;
+    if (!permittedSlots.length) {
+      return NextResponse.json(
+        { success: false, message: "No trial times are available on this date." },
+        { status: 400 },
+      );
+    }
     const slotResult = validateSlotFields(
       { trialDate, trialTime },
       locationResult.trialMode,
-      permittedSlots,
+      [trialTime],
     );
     if (!slotResult.ok) {
       return NextResponse.json(
@@ -164,6 +173,17 @@ export async function POST(request: Request) {
       assignedToEmail: null,
       source: "manual-entry",
       createdFrom: "enquire-form-manual-entry",
+      activityHistory: [
+        {
+          id: crypto.randomUUID(),
+          field: "recordCreated",
+          oldValue: "",
+          newValue: "Manual enquiry created",
+          createdAt: new Date().toISOString(),
+          updatedBy: actorName,
+          updatedByEmail: user?.email || "",
+        },
+      ],
       dateOfRegistration: registrationDateInIndia(),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),

@@ -83,6 +83,7 @@ type ActivityItem = {
 };
 
 const ACTIVITY_FIELD_LABELS: Record<string, string> = {
+  recordCreated: "Enquiry created",
   trialDate: "Trial date",
   trialTime: "Trial time",
   status: "Trial status",
@@ -92,7 +93,7 @@ const ACTIVITY_FIELD_LABELS: Record<string, string> = {
   leadTemp: "Lead temperature",
   nextFollowUpDate: "Next follow-up",
   leadOutcome: "Lead outcome",
-  closeRemark: "Close remark",
+  closeRemark: "Lead outcome remark",
 };
 
 function displayActivityValue(field: string, value: unknown) {
@@ -220,7 +221,7 @@ export function ActivityDialog({ open, onOpenChange, registrations }: Props) {
         <div className="max-h-[68vh] space-y-3 overflow-y-auto p-4">
           {activityFeed.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-100/80 p-6 text-center text-sm italic text-stone-500">
-              No follow-ups logged yet.
+              No activity logged yet.
             </div>
           ) : filteredFeed.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-100/80 p-6 text-center text-sm italic text-stone-500">

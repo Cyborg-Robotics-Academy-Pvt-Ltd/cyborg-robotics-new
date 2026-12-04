@@ -156,7 +156,7 @@ export function DesktopTable({
     leadTemp: "Lead Temp",
     nextFollowUp: "Next Follow-up",
     leadOutcome: "Lead Outcome",
-    closeRemark: "Close Remark",
+    closeRemark: "Lead Outcome Remark",
   };
   const fixedColumns = new Set(["number", "student", "actions"]);
   const visibleColumnCount = columns.filter((column) => !hiddenColumns[column]).length;
@@ -321,7 +321,7 @@ export function DesktopTable({
                 <TableHead className={TH}>Lead Outcome</TableHead>
 
                 {hasClosedRows && (
-                  <TableHead className={TH}>Close Remark</TableHead>
+                  <TableHead className={TH}>Lead Outcome Remark</TableHead>
                 )}
 
                     {!trainerView && !marketingView && (canModify || canDelete) && (

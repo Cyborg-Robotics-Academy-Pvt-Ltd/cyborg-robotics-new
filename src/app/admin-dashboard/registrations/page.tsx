@@ -174,6 +174,45 @@ const normalizeText = (value: unknown) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "");
 
+const NEW_REGISTRATION_PROGRAMS: Record<string, string> = {
+  regular: "Regular Course",
+  camp: "Summer Camp",
+  yearlong: "Year-Long Program",
+};
+
+const getNewRegistrationProgramName = (
+  record: FirestoreRecord,
+  draft: FirestoreRecord,
+  course: FirestoreRecord,
+) => {
+  const programKey = normalizeText(
+    pickFirstValue(
+      record.selectedCourseKey,
+      record.courseKey,
+      draft.selectedCourseKey,
+      course.key,
+    ),
+  );
+  const programFromKey = NEW_REGISTRATION_PROGRAMS[programKey];
+  if (programFromKey) return programFromKey;
+
+  const savedProgramLabels = [
+    record.selectedCourseName,
+    record.courseName,
+    draft.selectedCourseName,
+    course.name,
+  ];
+  return (
+    savedProgramLabels.find(
+      (name) =>
+        typeof name === "string" &&
+        Object.values(NEW_REGISTRATION_PROGRAMS).some(
+          (label) => normalizeText(label) === normalizeText(name),
+        ),
+    ) || ""
+  );
+};
+
 const normalizeEmail = (value: unknown) =>
   String(value || "")
     .trim()
@@ -338,6 +377,12 @@ const isWorkshopRecord = (record: FirestoreRecord) =>
   normalizeText(record.paymentFlow) === "workshop" ||
   Boolean(record.workshopRegistrationDraft) ||
   Boolean(record.workshop);
+
+const isRenewalRecord = (record: FirestoreRecord) =>
+  normalizeText(record.paymentFlow) === "renewal" ||
+  normalizeText(record.paymentType) === "renewal" ||
+  normalizeText(record.courseKey) === "renewal" ||
+  Boolean(record.renewalDraft);
 
 const isStudentRegistrationRecord = (record: FirestoreRecord) =>
   !isWorkshopRecord(record) && !isCompetitionRecord(record);
@@ -531,12 +576,7 @@ const normalizeNewRegistration = (
       record.currentAddress ||
       draft.currentAddress ||
       "",
-    programName:
-      record.selectedCourseName ||
-      record.courseName ||
-      draft.selectedCourseName ||
-      course.name ||
-      "",
+    programName: getNewRegistrationProgramName(record, draft, course),
     paymentType: record.paymentType || draft.paymentType || "",
     paymentStatus: resolvePaymentStatus(
       record.paymentStatus || record.status,
@@ -905,8 +945,19 @@ const Page = () => {
           id: entry.id,
           data: entry.data() as FirestoreRecord,
         }))
-        .filter(({ data }) => isStudentRegistrationRecord(data))
-        .forEach(({ id, data }) =>
+        .forEach(({ id, data }) => {
+          if (isRenewalRecord(data)) {
+            appendMerged({
+              ...normalizeRenewal(
+                data,
+                id,
+                data.orderId ? paymentLookup.get(String(data.orderId)) : null,
+              ),
+              firestoreId: id,
+            });
+            return;
+          }
+          if (!isStudentRegistrationRecord(data)) return;
           appendMerged({
             ...normalizeNewRegistration(
               data,
@@ -914,12 +965,12 @@ const Page = () => {
               data.orderId ? paymentLookup.get(String(data.orderId)) : null,
             ),
             firestoreId: id,
-          }),
-        );
+          });
+        });
 
       renewalsSnapshot.docs.forEach((entry) => {
         const data = entry.data() as FirestoreRecord;
-        rows.push({
+        appendMerged({
           ...normalizeRenewal(
             data,
             entry.id,
@@ -970,6 +1021,13 @@ const Page = () => {
         const paymentRecord = data.orderId
           ? paymentLookup.get(String(data.orderId))
           : data;
+        if (isRenewalRecord(data)) {
+          appendMerged({
+            ...normalizeRenewal(data, `payment-${entry.id}`, paymentRecord),
+            paymentDocId: entry.id,
+          });
+          return;
+        }
         if (data.paymentFlow === "workshop") {
           appendMerged({
             ...normalizeWorkshop(data, `payment-${entry.id}`, paymentRecord),

@@ -47,7 +47,7 @@ import { StudentTimelineStrip } from "@/components/trial-registrations/StudentTi
 
 /* ---------- Types & constants ---------- */
 
-type Period = "7" | "30" | "90" | "all";
+type Period = "7" | "30" | "90" | "all" | "custom";
 type SourceSort = "enquiries" | "trialRate" | "closeRate" | "name";
 type TableSort = "newest" | "oldest";
 type LeadSegment = "all" | "hot" | "warm" | "cold";
@@ -292,6 +292,8 @@ type TrendBucket = { label: string; enquiries: number; trials: number };
 function buildTrend(
   records: TrialRegistration[],
   period: Period,
+  customStartDate?: string,
+  customEndDate?: string,
 ): TrendBucket[] {
   const fmtDay = new Intl.DateTimeFormat("en-IN", {
     day: "numeric",
@@ -303,6 +305,40 @@ function buildTrend(
   });
   const monthKey = (date: Date) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+
+  if (period === "custom") {
+    if (!customStartDate || !customEndDate || customStartDate > customEndDate) return [];
+    const start = new Date(`${customStartDate}T00:00:00`);
+    const end = new Date(`${customEndDate}T00:00:00`);
+    const days = Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
+    const size = days > 90 ? 7 : 1;
+    const dates = Array.from({ length: days }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      return date;
+    });
+    const byDay = new Map<string, { e: number; t: number }>();
+    records.forEach((record) => {
+      const time = getRegistrationTime(record);
+      if (!time) return;
+      const key = getLocalDateKey(new Date(time));
+      const entry = byDay.get(key) ?? { e: 0, t: 0 };
+      entry.e += 1;
+      if (isTrialBooked(record)) entry.t += 1;
+      byDay.set(key, entry);
+    });
+    const buckets: TrendBucket[] = [];
+    for (let index = 0; index < days; index += size) {
+      const last = Math.min(index + size - 1, days - 1);
+      const slice = dates.slice(index, last + 1).map((date) => byDay.get(getLocalDateKey(date)) ?? { e: 0, t: 0 });
+      buckets.push({
+        label: size === 1 ? fmtDay.format(dates[index]) : `${fmtDay.format(dates[index])} to ${fmtDay.format(dates[last])}`,
+        enquiries: slice.reduce((sum, item) => sum + item.e, 0),
+        trials: slice.reduce((sum, item) => sum + item.t, 0),
+      });
+    }
+    return buckets;
+  }
 
   if (period === "all") {
     const counts = new Map<string, { e: number; t: number }>();
@@ -378,7 +414,9 @@ export default function MarketingDashboardPage() {
   const router = useRouter();
   const { registrations, loading, error } = useTrialRegistrations();
 
-  const [period, setPeriod] = useState<Period>("30");
+  const [period, setPeriod] = useState<Period>("all");
+  const [customStartDate, setCustomStartDate] = useState("");
+  const [customEndDate, setCustomEndDate] = useState("");
   const [sourceSort, setSourceSort] = useState<SourceSort>("enquiries");
   const [sourcePage, setSourcePage] = useState(1);
 
@@ -412,6 +450,49 @@ export default function MarketingDashboardPage() {
     const start = new Date();
     let startTime = 0;
     let prevStartTime = 0;
+    if (period === "custom") {
+      if (customStartDate && customEndDate) {
+        startTime = new Date(`${customStartDate}T00:00:00`).getTime();
+        const endTime = new Date(`${customEndDate}T00:00:00`).getTime() + 86400000;
+        if (Number.isFinite(startTime) && Number.isFinite(endTime) && customStartDate <= customEndDate) {
+          const currentRecords = registrations.filter((registration) => {
+            const time = getRegistrationTime(registration);
+            return time >= startTime && time < endTime;
+          });
+          const grouped = new Map<string, { name: string; enquiries: number; trials: number; closed: number }>();
+          currentRecords.forEach((registration) => {
+            const name = displaySource(registration.referralSource);
+            const key = name.toLocaleLowerCase();
+            const current = grouped.get(key) ?? { name, enquiries: 0, trials: 0, closed: 0 };
+            current.enquiries += 1;
+            if (isTrialBooked(registration)) current.trials += 1;
+            if (isClosed(registration)) current.closed += 1;
+            grouped.set(key, current);
+          });
+          const stats = [...grouped.values()].sort((a, b) => b.enquiries - a.enquiries).map((item, index) => ({
+            ...item,
+            key: item.name.toLocaleLowerCase(),
+            color: SOURCE_COLORS[index % SOURCE_COLORS.length],
+            trialRate: percent(item.trials, item.enquiries),
+            closeRate: percent(item.closed, item.enquiries),
+          }));
+          return {
+            records: currentRecords,
+            sourceStats: stats,
+            attributedCount: currentRecords.filter((registration) => (registration.referralSource || "").trim()).length,
+            totalTrials: currentRecords.filter(isTrialBooked).length,
+            totalClosed: currentRecords.filter(isClosed).length,
+            totalJoined: currentRecords.filter(isJoined).length,
+            previous: { enquiries: 0, trials: 0, closed: 0 },
+          };
+        }
+      }
+      return {
+        records: [], sourceStats: [], attributedCount: 0, totalTrials: 0,
+        totalClosed: 0, totalJoined: 0,
+        previous: { enquiries: 0, trials: 0, closed: 0 },
+      };
+    }
     if (period !== "all") {
       const days = Number(period);
       start.setHours(0, 0, 0, 0);
@@ -478,9 +559,9 @@ export default function MarketingDashboardPage() {
         closed: previousRecords.filter(isClosed).length,
       },
     };
-  }, [period, registrations]);
+  }, [period, registrations, customStartDate, customEndDate]);
 
-  const trend = useMemo(() => buildTrend(records, period), [records, period]);
+  const trend = useMemo(() => buildTrend(records, period, customStartDate, customEndDate), [records, period, customStartDate, customEndDate]);
 
   const sortedSources = useMemo(() => {
     const list = [...sourceStats];
@@ -627,9 +708,12 @@ export default function MarketingDashboardPage() {
   const displayName =
     user.displayName || user.email?.split("@")[0] || "Marketing";
   const periodMeta =
-    PERIODS.find((item) => item.value === period) ?? PERIODS[1];
+    PERIODS.find((item) => item.value === period) ??
+    (period === "custom"
+      ? { value: "custom" as const, label: "Custom range", phrase: customStartDate && customEndDate ? `${customStartDate} to ${customEndDate}` : "custom range" }
+      : PERIODS[3]);
   const attributionRate = percent(attributedCount, records.length);
-  const showDelta = period !== "all";
+  const showDelta = period !== "all" && period !== "custom";
   const deltaLabel = `vs previous ${periodMeta.label.toLowerCase()}`;
 
   const topSource = sourceStats[0];
@@ -756,7 +840,31 @@ export default function MarketingDashboardPage() {
                   {option.label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriod("custom");
+                  setSourcePage(1);
+                  setTablePage(1);
+                }}
+                aria-pressed={period === "custom"}
+                className={`flex-1 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors sm:flex-none ${FOCUS_RING} ${period === "custom" ? "bg-[#A81B1E] text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              >
+                Custom range
+              </button>
             </div>
+            {period === "custom" && (
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="text-xs font-medium text-slate-600">
+                  From
+                  <input type="date" value={customStartDate} max={customEndDate || undefined} onChange={(event) => { setCustomStartDate(event.target.value); setSourcePage(1); setTablePage(1); }} className={`${FIELD} ml-2 px-2.5 py-2`} />
+                </label>
+                <label className="text-xs font-medium text-slate-600">
+                  To
+                  <input type="date" value={customEndDate} min={customStartDate || undefined} onChange={(event) => { setCustomEndDate(event.target.value); setSourcePage(1); setTablePage(1); }} className={`${FIELD} ml-2 px-2.5 py-2`} />
+                </label>
+              </div>
+            )}
           </div>
 
           {error && (

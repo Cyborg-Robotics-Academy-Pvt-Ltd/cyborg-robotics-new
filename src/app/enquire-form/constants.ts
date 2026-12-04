@@ -36,6 +36,11 @@ export const STATUS_OPTIONS = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
+export const STATUS_FILTER_OPTIONS = [
+  ...STATUS_OPTIONS,
+  { value: "not-booked", label: "Not booked" },
+];
+
 export const STATUS_STYLES: Record<string, { dot: string; text: string }> = {
   booked: { dot: "bg-blue-500", text: "text-blue-700" },
   show: { dot: "bg-emerald-500", text: "text-emerald-700" },

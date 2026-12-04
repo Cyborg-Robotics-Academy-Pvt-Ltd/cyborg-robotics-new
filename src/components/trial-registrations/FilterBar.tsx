@@ -34,7 +34,7 @@ import {
   OFFLINE_CENTERS,
   LEAD_OUTCOME_OPTIONS,
   LEAD_TEMP_OPTIONS,
-  STATUS_OPTIONS,
+  STATUS_FILTER_OPTIONS,
 } from "@/app/enquire-form/constants";
 import {
   dateToYMD,
@@ -219,6 +219,7 @@ export function FilterBar({
         />
         <SelectContent>
           <SelectItem value="all">All centers</SelectItem>
+          <SelectItem value="unable-to-visit-hq">Unable to visit HQ</SelectItem>
           {OFFLINE_CENTERS.map((center) => (
             <SelectItem key={center.id} value={center.id}>
               {center.name.replace(", Pune", "")}
@@ -241,7 +242,7 @@ export function FilterBar({
         <SelectContent>
           <SelectItem value="all">All statuses</SelectItem>
 
-          {STATUS_OPTIONS.map((option) => (
+          {STATUS_FILTER_OPTIONS.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
             </SelectItem>

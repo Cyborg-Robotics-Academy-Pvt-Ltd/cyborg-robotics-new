@@ -408,12 +408,17 @@ const Page = () => {
         firestore,
         "competitionRegistrations",
       );
-      const paymentsCollection = collection(firestore, "payments");
+      // This page only displays competition payments. Avoid scanning unrelated
+      // payment documents (courses, workshops, etc.) on every visit.
+      const paymentsQuery = query(
+        collection(firestore, "payments"),
+        where("paymentFlow", "==", "competition"),
+      );
 
       const [competitionRegistrationsSnapshot, paymentsSnapshot] =
         await Promise.all([
           getDocs(competitionRegistrationsCollection),
-          getDocs(paymentsCollection),
+          getDocs(paymentsQuery),
         ]);
 
       const competitionRegistrationData =

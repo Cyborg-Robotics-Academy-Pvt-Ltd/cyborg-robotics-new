@@ -203,7 +203,7 @@ function adminEmailHtml(data: TrialBookingEmailData) {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
           ${infoRow("Student", `${studentName} (Age ${age})`)}
           ${infoRow("Contact", contactNumber)}
-          ${infoRow("Email", email)}
+          ${infoRow("Email", email || "Not provided")}
           ${infoRow("Location entered", location)}
           ${infoRow("Assigned center", locationName)}
           ${infoRow("Date / Time", `${formatDate(trialDate)}, ${trialTime}`)}
@@ -214,24 +214,36 @@ function adminEmailHtml(data: TrialBookingEmailData) {
 }
 
 export async function sendTrialBookingEmails(data: TrialBookingEmailData) {
-  const parentMail = transporter.sendMail({
-    from: `"Cyborg Robotics Academy" <${process.env.EMAIL_USER}>`,
-    to: data.email,
-    subject: "Your Free Trial is Confirmed – Cyborg Robotics Academy",
-    html: parentEmailHtml(data),
+  const emails: Array<{
+    recipient: "parent" | "admin";
+    promise: Promise<unknown>;
+  }> = [];
+  if (data.email) {
+    emails.push({
+      recipient: "parent",
+      promise: transporter.sendMail({
+        from: `"Cyborg Robotics Academy" <${process.env.EMAIL_USER}>`,
+        to: data.email,
+        subject: "Your Free Trial is Confirmed – Cyborg Robotics Academy",
+        html: parentEmailHtml(data),
+      }),
+    });
+  }
+
+  emails.push({
+    recipient: "admin",
+    promise: transporter.sendMail({
+      from: `"Cyborg Robotics Website" <${process.env.EMAIL_USER}>`,
+      to: process.env.ADMIN_EMAIL || process.env.EMAIL_USER,
+      subject: `New Trial Booking – ${data.studentName} (${data.trialMode})`,
+      html: adminEmailHtml(data),
+    }),
   });
 
-  const adminMail = transporter.sendMail({
-    from: `"Cyborg Robotics Website" <${process.env.EMAIL_USER}>`,
-    to: process.env.ADMIN_EMAIL || process.env.EMAIL_USER,
-    subject: `New Trial Booking – ${data.studentName} (${data.trialMode})`,
-    html: adminEmailHtml(data),
-  });
-
-  const results = await Promise.allSettled([parentMail, adminMail]);
+  const results = await Promise.allSettled(emails.map(({ promise }) => promise));
   results.forEach((r, i) => {
     if (r.status === "rejected") {
-      console.error(`Trial email ${i === 0 ? "parent" : "admin"} failed:`, r.reason);
+      console.error(`Trial ${emails[i].recipient} email failed:`, r.reason);
     }
   });
 }

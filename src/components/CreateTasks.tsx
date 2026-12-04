@@ -108,10 +108,11 @@ const CreateTasks = () => {
   const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) =>
     setSearchTerm(e.target.value);
 
-  const fetchPrns = useCallback(async () => {
+  const fetchTasks = useCallback(async () => {
     try {
-      const studentsCollection = collection(db, "students");
-      const querySnapshot = await getDocs(studentsCollection);
+      const tasksCollection = collection(db, "students");
+      const querySnapshot = await getDocs(tasksCollection);
+      const allTasks: Task[] = [];
       const prnList: PrnSuggestion[] = [];
       querySnapshot.forEach((doc) => {
         const studentData = doc.data() as StudentData;
@@ -119,21 +120,6 @@ const CreateTasks = () => {
           prn: studentData.PrnNumber,
           username: studentData.username,
         });
-      });
-      setAllPrns(prnList);
-    } catch (error) {
-      console.error("Error fetching PRN numbers: ", error);
-      toast.error("Failed to fetch PRN numbers. Please try again.");
-    }
-  }, [db]);
-
-  const fetchTasks = useCallback(async () => {
-    try {
-      const tasksCollection = collection(db, "students");
-      const querySnapshot = await getDocs(tasksCollection);
-      const allTasks: Task[] = [];
-      querySnapshot.forEach((doc) => {
-        const studentData = doc.data() as StudentData;
         if (studentData.tasks) {
           studentData.tasks.forEach((task: Task) => {
             allTasks.push({
@@ -149,24 +135,12 @@ const CreateTasks = () => {
         }
       });
       setTasks(allTasks);
+      setAllPrns(prnList);
     } catch (error) {
       console.error("Error fetching tasks: ", error);
       toast.error("Failed to fetch tasks. Please try again.");
     }
   }, [db]);
-  useEffect(() => {
-    const fetchStudents = async () => {
-      try {
-        const db = getFirestore(app);
-        const studentsCollection = collection(db, "students");
-        await getDocs(studentsCollection); // Just checking if we can access the collection
-      } catch (error) {
-        console.error("Error fetching students:", error);
-      }
-    };
-
-    fetchStudents();
-  }, []);
   useEffect(() => {
     const checkAuth = async () => {
       try {
@@ -194,7 +168,7 @@ const CreateTasks = () => {
           return;
         }
 
-        await Promise.all([fetchTasks(), fetchPrns()]);
+        await fetchTasks();
       } catch (error) {
         console.error("Error during authentication check:", error);
         toast.error("Authentication failed. Please try again.");
@@ -202,7 +176,7 @@ const CreateTasks = () => {
     };
 
     checkAuth();
-  }, [router, db, fetchTasks, fetchPrns]);
+  }, [router, db, fetchTasks]);
   useEffect(() => {
     setDateTime(format(new Date(), "yyyy-MM-dd'T'HH:mm"));
   }, [isModalOpen]);

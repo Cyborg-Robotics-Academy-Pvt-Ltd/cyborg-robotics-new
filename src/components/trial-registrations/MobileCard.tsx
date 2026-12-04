@@ -484,7 +484,7 @@ export function MobileCard({
 
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
-                    Close Remark
+                    Lead Outcome Remark
                   </p>
 
                   <p
@@ -507,7 +507,7 @@ export function MobileCard({
               <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
-                  Close Remark
+                  Lead Outcome Remark
                 </p>
                 <p
                   className={cn(

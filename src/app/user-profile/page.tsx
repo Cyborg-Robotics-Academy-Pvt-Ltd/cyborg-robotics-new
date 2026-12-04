@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
-import { db } from "@/lib/firebase";
+import { authReady, db } from "@/lib/firebase";
 import {
   collection,
   doc,
@@ -31,6 +31,8 @@ import {
   Camera,
   Hash,
   Activity,
+  LockKeyhole,
+  LogOut,
   type LucideIcon,
 } from "lucide-react";
 import HangingIdCard from "@/components/lightswind/hanging-id-card";
@@ -200,6 +202,8 @@ const UserProfile = () => {
   const [loading, setLoading] = useState(true);
   const [isEditingUsername, setIsEditingUsername] = useState(false);
   const [editedUsername, setEditedUsername] = useState("");
+  const [isEditingPhone, setIsEditingPhone] = useState(false);
+  const [editedPhone, setEditedPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [showProfilePreview, setShowProfilePreview] = useState(false);
@@ -235,6 +239,7 @@ const UserProfile = () => {
         const data = (snap.exists() ? snap.data() : {}) as ProfileData;
         setProfileData(data);
         setEditedUsername(data.username || "");
+        setEditedPhone(data.phoneNumber || "");
       } catch (error) {
         console.error("Error fetching profile data:", error);
       } finally {
@@ -290,6 +295,61 @@ const UserProfile = () => {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSavePhone = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!authUser || !role) return;
+    const next = editedPhone.trim();
+    if (next && !/^\+?[0-9\s().-]{7,20}$/.test(next)) {
+      setNotice({ type: "error", text: "Enter a valid phone number." });
+      return;
+    }
+    try {
+      setSaving(true);
+      await updateDoc(doc(db, getCollectionName(role), authUser.uid), {
+        phoneNumber: next,
+      });
+      setProfileData((prev) => ({ ...(prev ?? {}), phoneNumber: next }));
+      setIsEditingPhone(false);
+      setNotice({ type: "success", text: "Phone number updated." });
+    } catch (error) {
+      console.error("Error updating phone number:", error);
+      setNotice({ type: "error", text: "Couldn't update your phone number. Try again." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    const email = authUser?.email;
+    if (!email) {
+      setNotice({ type: "error", text: "There is no email address on this account." });
+      return;
+    }
+    try {
+      const auth = await authReady;
+      if (!auth) throw new Error("Authentication is unavailable.");
+      const { sendPasswordResetEmail } = await import("firebase/auth");
+      await sendPasswordResetEmail(auth, email);
+      setNotice({ type: "success", text: "Password reset link sent to your email." });
+    } catch (error) {
+      console.error("Error sending password reset email:", error);
+      setNotice({ type: "error", text: "Couldn't send the reset email. Try again." });
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      const auth = await authReady;
+      if (!auth) throw new Error("Authentication is unavailable.");
+      const { signOut } = await import("firebase/auth");
+      await signOut(auth);
+      router.push("/login");
+    } catch (error) {
+      console.error("Error signing out:", error);
+      setNotice({ type: "error", text: "Couldn't sign out. Try again." });
     }
   };
 
@@ -401,7 +461,7 @@ const UserProfile = () => {
   /* ── Render ── */
   return (
     <div
-      className="flex min-h-full items-center justify-center bg-gradient-to-b from-slate-50 via-white to-red-50/40 p-4 pt-2"
+      className="flex min-h-full flex-col items-center justify-center bg-gradient-to-b from-slate-50 via-white to-red-50/40 p-4 pt-2"
       style={{
         backgroundImage:
           "radial-gradient(rgba(15,23,42,0.045) 1px, transparent 1px)",
@@ -607,16 +667,32 @@ const UserProfile = () => {
               <span title={authUser.email ?? undefined}>{authUser.email}</span>
             </InfoRow>
 
-            {profileData?.phoneNumber && (
-              <InfoRow
-                icon={Phone}
-                tint="rgba(22,163,74,0.09)"
-                color="#16a34a"
-                label="Phone"
-              >
-                {profileData.phoneNumber}
-              </InfoRow>
-            )}
+            <InfoRow
+              icon={Phone}
+              tint="rgba(22,163,74,0.09)"
+              color="#16a34a"
+              label="Phone"
+            >
+              {isEditingPhone ? (
+                <form onSubmit={handleSavePhone} className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <input
+                    aria-label="Phone number"
+                    type="tel"
+                    autoComplete="tel"
+                    value={editedPhone}
+                    onChange={(e) => setEditedPhone(e.target.value)}
+                    className="min-w-0 flex-1 rounded-md border border-slate-200 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-[#0855AB]"
+                  />
+                  <button type="submit" disabled={saving} className="font-semibold text-[#0855AB] disabled:opacity-50">Save</button>
+                  <button type="button" onClick={() => { setIsEditingPhone(false); setEditedPhone(profileData?.phoneNumber || ""); }} className="text-slate-500">Cancel</button>
+                </form>
+              ) : (
+                <span className="flex items-center justify-between gap-2">
+                  <span>{profileData?.phoneNumber || "Add a phone number"}</span>
+                  <button type="button" onClick={() => setIsEditingPhone(true)} className="shrink-0 text-xs font-semibold text-[#0855AB] hover:underline">{profileData?.phoneNumber ? "Edit" : "Add"}</button>
+                </span>
+              )}
+            </InfoRow>
 
             <InfoRow
               icon={Calendar}
@@ -672,6 +748,15 @@ const UserProfile = () => {
           </div>
         </div>
       </HangingIdCard>
+
+      <section aria-label="Account settings" className="mt-4 grid w-full max-w-xs gap-2 sm:grid-cols-2">
+        <button type="button" onClick={handlePasswordReset} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-[#0855AB]/40 hover:text-[#0855AB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0855AB]">
+          <LockKeyhole className="h-4 w-4" aria-hidden="true" /> Reset password
+        </button>
+        <button type="button" onClick={handleSignOut} className="flex items-center justify-center gap-2 rounded-xl border border-red-100 bg-white px-4 py-3 text-sm font-semibold text-[#A81B1E] shadow-sm transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A81B1E]">
+          <LogOut className="h-4 w-4" aria-hidden="true" /> Sign out
+        </button>
+      </section>
 
       {/* ── Toast ── */}
       <div

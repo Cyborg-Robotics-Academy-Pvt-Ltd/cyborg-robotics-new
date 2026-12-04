@@ -37,6 +37,13 @@ function matchesDateRange(registration: TrialRegistration, range: DateRange) {
   return (!range.start || date >= range.start) && (!range.end || date <= range.end);
 }
 
+function matchesStatusFilter(registration: TrialRegistration, statusFilter: string) {
+  if (statusFilter === "not-booked") return !registration.trialDate;
+
+  return (registration.status || "booked").toLowerCase() ===
+    statusFilter.toLowerCase();
+}
+
 export function useRegistrationFilters(
   registrations: TrialRegistration[],
   dateRange: DateRange = { start: "", end: "" },
@@ -85,7 +92,7 @@ export function useRegistrationFilters(
 
       if (
         statusFilter !== "all" &&
-        (registration.status || "booked").toLowerCase() !== statusFilter.toLowerCase()
+        !matchesStatusFilter(registration, statusFilter)
       ) return false;
 
       if (
@@ -181,10 +188,8 @@ export function useRegistrationFilters(
       /* STATUS */
 
       if (statusFilter !== "all") {
-        rows = rows.filter(
-          (registration) =>
-            (registration.status || "booked").toLowerCase() ===
-            statusFilter.toLowerCase(),
+        rows = rows.filter((registration) =>
+          matchesStatusFilter(registration, statusFilter),
         );
       }
 

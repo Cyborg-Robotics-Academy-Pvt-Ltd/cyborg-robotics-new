@@ -507,7 +507,23 @@ function Btn({
 const PAGE_SIZES = [20, 50, 100];
 const STUDENT_LIST_FILTERS_KEY = "student-list-filters";
 const STUDENT_LIST_SEARCH_HISTORY_KEY = "student-list-search-history";
+const STUDENT_LIST_COLUMN_VISIBILITY_STORAGE_KEY =
+  "student-list-hidden-columns";
 const MAX_SEARCH_HISTORY_ITEMS = 8;
+const STUDENT_LIST_OPTIONAL_COLUMNS = [
+  { id: "course", label: "Course" },
+  { id: "trainer", label: "Trainer" },
+  { id: "lastClass", label: "Last Class" },
+  { id: "remark", label: "Remark" },
+] as const;
+// Reuse list data across route remounts and coalesce simultaneous requests.
+// This cache is memory-only because student records are sensitive.
+const STUDENT_CACHE_TTL_MS = 30_000;
+const TRAINER_CACHE_TTL_MS = 5 * 60_000;
+let studentListCache: { data: Student[]; cachedAt: number } | null = null;
+let studentListRequest: Promise<Student[]> | null = null;
+let trainerListCache: { data: Trainer[]; cachedAt: number } | null = null;
+let trainerListRequest: Promise<Trainer[]> | null = null;
 
 // ══════════════════════════════════════════════════════════════════════════════
 const Page = () => {
@@ -526,11 +542,22 @@ const Page = () => {
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
   const [showSearchHistory, setShowSearchHistory] = useState(false);
   const [trainerFilter, setTrainerFilter] = useState("");
+  const trainerFilterDefaultedForUserRef = useRef<string | null>(null);
   const [centerFilter, setCenterFilter] = useState("");
   const [activityFilter, setActivityFilter] = useState<ActivityStatus | "">("");
   const [followUpFilter, setFollowUpFilter] = useState<FollowUpFilter>("");
   const [nextFollowUpDateFilter, setNextFollowUpDateFilter] = useState("");
   const [activeTab, setActiveTab] = useState("all");
+  const [hiddenColumns, setHiddenColumns] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [hydratedColumnKey, setHydratedColumnKey] = useState<string | null>(
+    null,
+  );
+  const columnsMenuRef = useRef<HTMLDetailsElement>(null);
+  const columnVisibilityStorageKey = user?.uid
+    ? `${STUDENT_LIST_COLUMN_VISIBILITY_STORAGE_KEY}:${user.uid}`
+    : null;
 
   // Sort
   const [sortColumn, setSortColumn] = useState<
@@ -542,9 +569,6 @@ const Page = () => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [filtersRestored, setFiltersRestored] = useState(false);
-
-  // Selection (bulk)
-  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   // Dropdown
   const [showDropdown, setShowDropdown] = useState<string | null>(null);
@@ -563,8 +587,6 @@ const Page = () => {
   const [showEditCourseModal, setShowEditCourseModal] = useState(false);
   const [showAssignPrnModal, setShowAssignPrnModal] = useState(false);
   const [assignTrainerModalOpen, setAssignTrainerModalOpen] = useState(false);
-  const [bulkAssignTrainerModalOpen, setBulkAssignTrainerModalOpen] =
-    useState(false);
 
   // Add Class form
   const [task, setTask] = useState("");
@@ -615,7 +637,6 @@ const Page = () => {
   const [selectedCourseForTrainer, setSelectedCourseForTrainer] =
     useState<Course | null>(null);
   const [selectedTrainer, setSelectedTrainer] = useState("");
-  const [bulkSelectedTrainer, setBulkSelectedTrainer] = useState("");
 
   const selectedDateTime = dateTime ? new Date(dateTime) : undefined;
   const parsedDateTime =
@@ -689,51 +710,65 @@ const Page = () => {
   }, []);
 
   // ── Data functions (ALL PRESERVED) ──────────────────────────────────────────
-  const fetchStudents = useCallback(async () => {
+  const fetchStudents = useCallback(async (forceRefresh = false) => {
     setLoading(true);
     try {
-      const db = getFirestore(app);
-      const snap = await getDocs(collection(db, "students"));
+      const now = Date.now();
+      let list = !forceRefresh && studentListCache &&
+        now - studentListCache.cachedAt < STUDENT_CACHE_TTL_MS
+        ? studentListCache.data
+        : null;
 
-      const list = snap.docs.map((doc) => {
-        const d = doc.data();
-        console.log("Student data:", d);
-        const tasks: Task[] = d.tasks || [];
-        let completed = 0,
-          ongoing = 0;
-        tasks.forEach((t) => {
-          const s = (t.status || "").toLowerCase();
-          if (s === "complete") completed++;
-          else if (s === "ongoing") ongoing++;
-        });
-        return {
-          id: doc.id,
-          PrnNumber: d.PrnNumber || "",
-          username: d.name || d.fullName || d.username,
-          profileimage:
-            d.profileimage || d.imageUrl || d.imageUrls?.[0] || undefined,
-          completedTasks: completed,
-          ongoingTasks: ongoing,
-          tasks,
-          courses: d.courses || [],
-          classes: d.classes,
-          createdAt: d.createdAt || null,
-          createdBy: d.createdBy,
-          createdByRole: d.createdByRole,
-          lastLogin: d.lastLogin || null,
-          role: d.role,
-          nextCourse: d.nextCourse,
-          trainerId: d.trainerId,
-          trainerName: d.trainerName,
-          remark: d.remark || "",
-          remarkUpdatedAt: d.remarkUpdatedAt || null,
-          followUpDate: d.followUpDate || null,
-          followUpStage: d.followUpStage || null,
-          followUpHistory: d.followUpHistory || [],
-          status: d.status || "active",
-        } as Student;
-      });
-      setStudents(list);
+      if (!list) {
+        if (forceRefresh || !studentListRequest) {
+          studentListRequest = (async () => {
+            const db = getFirestore(app);
+            const snap = await getDocs(collection(db, "students"));
+            return snap.docs.map((studentDoc) => {
+              const d = studentDoc.data();
+              const tasks: Task[] = d.tasks || [];
+              let completed = 0, ongoing = 0;
+              tasks.forEach((t) => {
+                const s = (t.status || "").toLowerCase();
+                if (s === "complete") completed++;
+                else if (s === "ongoing") ongoing++;
+              });
+              return {
+                id: studentDoc.id,
+                PrnNumber: d.PrnNumber || "",
+                username: d.name || d.fullName || d.username,
+                profileimage: d.profileimage || d.imageUrl || d.imageUrls?.[0] || undefined,
+                completedTasks: completed,
+                ongoingTasks: ongoing,
+                tasks,
+                courses: d.courses || [],
+                classes: d.classes,
+                createdAt: d.createdAt || null,
+                createdBy: d.createdBy,
+                createdByRole: d.createdByRole,
+                lastLogin: d.lastLogin || null,
+                role: d.role,
+                nextCourse: d.nextCourse,
+                trainerId: d.trainerId,
+                trainerName: d.trainerName,
+                remark: d.remark || "",
+                remarkUpdatedAt: d.remarkUpdatedAt || null,
+                followUpDate: d.followUpDate || null,
+                followUpStage: d.followUpStage || null,
+                followUpHistory: d.followUpHistory || [],
+                status: d.status || "active",
+              } as Student;
+            });
+          })();
+        }
+        try {
+          list = await studentListRequest;
+          studentListCache = { data: list, cachedAt: Date.now() };
+        } finally {
+          studentListRequest = null;
+        }
+      }
+      if (list) setStudents(list);
     } catch (e) {
       console.error(e);
     } finally {
@@ -742,21 +777,36 @@ const Page = () => {
     }
   }, []);
 
-  const fetchTrainers = useCallback(async () => {
+  const fetchTrainers = useCallback(async (forceRefresh = false) => {
     try {
-      const db = getFirestore(app);
-      const snap = await getDocs(collection(db, "trainers"));
-      setTrainers(
-        snap.docs.map((doc) => {
-          const d = doc.data();
-          return {
-            id: doc.id,
-            name: d.name || d.fullName || d.displayName || d.username || "",
-            email: d.email || "",
-            username: d.username || "",
-          };
-        }),
-      );
+      let list = !forceRefresh && trainerListCache &&
+        Date.now() - trainerListCache.cachedAt < TRAINER_CACHE_TTL_MS
+        ? trainerListCache.data
+        : null;
+      if (!list) {
+        if (forceRefresh || !trainerListRequest) {
+          trainerListRequest = (async () => {
+            const db = getFirestore(app);
+            const snap = await getDocs(collection(db, "trainers"));
+            return snap.docs.map((trainerDoc) => {
+              const d = trainerDoc.data();
+              return {
+                id: trainerDoc.id,
+                name: d.name || d.fullName || d.displayName || d.username || "",
+                email: d.email || "",
+                username: d.username || "",
+              };
+            });
+          })();
+        }
+        try {
+          list = await trainerListRequest;
+          trainerListCache = { data: list, cachedAt: Date.now() };
+        } finally {
+          trainerListRequest = null;
+        }
+      }
+      if (list) setTrainers(list);
     } catch (e) {
       console.error(e);
     }
@@ -830,6 +880,53 @@ const Page = () => {
       console.error("Failed to restore student search history:", error);
     }
   }, []);
+
+  useEffect(() => {
+    if (!columnVisibilityStorageKey) {
+      setHiddenColumns({});
+      setHydratedColumnKey(null);
+      return;
+    }
+
+    setHydratedColumnKey(null);
+    try {
+      const saved = window.localStorage.getItem(columnVisibilityStorageKey);
+      const parsed: unknown = saved ? JSON.parse(saved) : {};
+      const restored: Record<string, boolean> = {};
+
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const savedColumns = parsed as Record<string, unknown>;
+        for (const { id } of STUDENT_LIST_OPTIONAL_COLUMNS) {
+          if (savedColumns[id] === true) restored[id] = true;
+        }
+      }
+
+      setHiddenColumns(restored);
+    } catch (error) {
+      console.error("Failed to restore student list column choices:", error);
+      setHiddenColumns({});
+    } finally {
+      setHydratedColumnKey(columnVisibilityStorageKey);
+    }
+  }, [columnVisibilityStorageKey]);
+
+  useEffect(() => {
+    if (
+      !columnVisibilityStorageKey ||
+      hydratedColumnKey !== columnVisibilityStorageKey
+    ) {
+      return;
+    }
+
+    try {
+      window.localStorage.setItem(
+        columnVisibilityStorageKey,
+        JSON.stringify(hiddenColumns),
+      );
+    } catch (error) {
+      console.error("Failed to save student list column choices:", error);
+    }
+  }, [columnVisibilityStorageKey, hiddenColumns, hydratedColumnKey]);
 
   useEffect(() => {
     if (!filtersRestored) return;
@@ -979,6 +1076,26 @@ const Page = () => {
 
   useEffect(() => {
     if (
+      !filtersRestored ||
+      userRole !== "trainer" ||
+      !user?.uid ||
+      trainerFilterDefaultedForUserRef.current === user.uid
+    ) {
+      return;
+    }
+
+    const ownTrainerOption = trainerFilterOptions.find(
+      (option) => option.trainerId === user.uid,
+    );
+    if (!ownTrainerOption) return;
+
+    trainerFilterDefaultedForUserRef.current = user.uid;
+    setTrainerFilter(ownTrainerOption.value);
+  }, [filtersRestored, trainerFilterOptions, user?.uid, userRole]);
+
+  useEffect(() => {
+    if (userRole === "trainer") return;
+    if (
       !trainerFilter ||
       trainerFilter === "None Assigned" ||
       trainerFilter.startsWith("id:") ||
@@ -995,7 +1112,7 @@ const Page = () => {
     if (matchingOption) {
       setTrainerFilter(matchingOption.value);
     }
-  }, [trainerFilter, trainerFilterOptions]);
+  }, [trainerFilter, trainerFilterOptions, userRole]);
 
   const filteredStudents = useMemo(() => {
     const selectedTrainerOption = trainerFilterOptions.find(
@@ -1151,34 +1268,6 @@ const Page = () => {
     [filteredStudents, page, pageSize],
   );
 
-  // ── Selection ──────────────────────────────────────────────────────────────
-  const pageIds = paginatedStudents.map((s) => s.id);
-  const allPageSelected =
-    pageIds.length > 0 && pageIds.every((id) => selected.has(id));
-  const someSelected = selected.size > 0;
-
-  const toggleSelectAll = () => {
-    if (allPageSelected)
-      setSelected((prev) => {
-        const n = new Set(prev);
-        pageIds.forEach((id) => n.delete(id));
-        return n;
-      });
-    else
-      setSelected((prev) => {
-        const n = new Set(prev);
-        pageIds.forEach((id) => n.add(id));
-        return n;
-      });
-  };
-  const toggleSelect = (id: string) => {
-    setSelected((prev) => {
-      const n = new Set(prev);
-      n.has(id) ? n.delete(id) : n.add(id);
-      return n;
-    });
-  };
-
   // ── Sort helper ────────────────────────────────────────────────────────────
   const handleSort = (col: "PrnNumber" | "username" | "completedTasks") => {
     if (sortColumn === col)
@@ -1247,76 +1336,6 @@ const Page = () => {
       setSelectedTrainer("");
     } catch (e) {
       toast.error("Failed to assign trainer");
-    }
-  };
-
-  const handleBulkAssignTrainer = async () => {
-    if (!bulkSelectedTrainer || selected.size === 0) {
-      toast.error("Please select a trainer and at least one student");
-      return;
-    }
-
-    try {
-      const db = getFirestore(app);
-      const trainer = trainers.find((t) => t.id === bulkSelectedTrainer);
-      const trainerName =
-        trainer?.name || trainer?.username || trainer?.email || "";
-      const ids = Array.from(selected);
-      const updates = ids.map(async (studentId) => {
-        const student = students.find((s) => s.id === studentId);
-        if (!student) return;
-
-        const updatedCourses = student.courses.map((c) => {
-          if (
-            typeof c === "string" ||
-            c.completed === true ||
-            (c.status && c.status.toLowerCase() === "complete")
-          ) {
-            return c;
-          }
-          return {
-            ...c,
-            trainerId: bulkSelectedTrainer,
-            trainerName,
-          };
-        });
-
-        await updateDoc(doc(db, "students", studentId), {
-          courses: updatedCourses,
-        });
-      });
-
-      await Promise.all(updates);
-      setStudents((prev) =>
-        prev.map((student) =>
-          selected.has(student.id)
-            ? {
-                ...student,
-                courses: student.courses.map((c) => {
-                  if (
-                    typeof c === "string" ||
-                    c.completed === true ||
-                    (c.status && c.status.toLowerCase() === "complete")
-                  ) {
-                    return c;
-                  }
-                  return {
-                    ...c,
-                    trainerId: bulkSelectedTrainer,
-                    trainerName,
-                  };
-                }),
-              }
-            : student,
-        ),
-      );
-
-      toast.success(`Trainer assigned to ${selected.size} student(s)`);
-      setBulkAssignTrainerModalOpen(false);
-      setBulkSelectedTrainer("");
-      setSelected(new Set());
-    } catch (e) {
-      toast.error("Failed to assign trainer in bulk");
     }
   };
 
@@ -1533,7 +1552,7 @@ const Page = () => {
         );
         setIsModalOpen(false);
         resetForm();
-        await fetchStudents();
+        await fetchStudents(true);
       } else {
         toast.error("Student not found");
       }
@@ -1616,6 +1635,9 @@ const Page = () => {
         remarkUpdatedAt,
         ...followUpPayload,
       });
+      // The current page state is updated below; discard the shared snapshot
+      // so a later visit reloads the changed remark immediately.
+      studentListCache = null;
 
       setStudents((prev) =>
         prev.map((student) =>
@@ -1708,7 +1730,7 @@ const Page = () => {
         });
         toast.success("Course updated!");
         setEditingCourseIndex(null);
-        await fetchStudents();
+        await fetchStudents(true);
       } else {
         toast.error("Student not found");
       }
@@ -1741,7 +1763,7 @@ const Page = () => {
           u.splice(idx, 1);
           return { ...prev, courses: u };
         });
-        await fetchStudents();
+        await fetchStudents(true);
       } else {
         toast.error("Student not found");
       }
@@ -2056,7 +2078,8 @@ const Page = () => {
               <button
                 onClick={async () => {
                   setRefreshing(true);
-                  await fetchStudents();
+                  await fetchStudents(true);
+                  await fetchTrainers(true);
                 }}
                 disabled={refreshing || loading}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-40"
@@ -2066,51 +2089,51 @@ const Page = () => {
                 />{" "}
                 Refresh
               </button>
+              <details ref={columnsMenuRef} className="relative">
+                <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-600 shadow-sm hover:border-gray-300 hover:text-[#9F0712]">
+                  <Eye aria-hidden className="h-4 w-4" />
+                  Columns
+                </summary>
+                <div className="absolute right-0 top-10 z-40 w-56 rounded-xl border border-gray-200 bg-white p-2 shadow-xl">
+                  <div className="border-b border-gray-100 px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                    Show columns
+                  </div>
+                  {STUDENT_LIST_OPTIONAL_COLUMNS.map(({ id, label }) => (
+                    <label
+                      key={id}
+                      className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={!hiddenColumns[id]}
+                        onChange={() =>
+                          setHiddenColumns((current) => ({
+                            ...current,
+                            [id]: !current[id],
+                          }))
+                        }
+                        className="accent-[#9F0712]"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </details>
             </div>
           </div>
         </div>
 
-        {/* ── BULK ACTION BAR ──────────────────────────────────────────────── */}
-        <AnimatePresence>
-          {someSelected && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              className="bg-gradient-to-r from-[#9F0712] to-[#9F0712] text-white rounded-xl px-4 py-2.5 mb-3 flex items-center justify-between"
-            >
-              <span className="text-sm font-semibold">
-                {selected.size} student{selected.size > 1 ? "s" : ""} selected
-              </span>
-              <div className="flex items-center gap-2">
-                {canAssignTrainer && (
-                  <button
-                    onClick={() => setBulkAssignTrainerModalOpen(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white/15 hover:bg-white/25 rounded-lg text-xs font-medium transition-colors"
-                  >
-                    <UserCheck className="h-3.5 w-3.5" /> Assign Trainer
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    toast("Bulk course assignment — implement with modal");
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white/15 hover:bg-white/25 rounded-lg text-xs font-medium transition-colors"
-                >
-                  <BookPlus className="h-3.5 w-3.5" /> Assign Course
-                </button>
-                <button
-                  onClick={() => setSelected(new Set())}
-                  className="flex items-center gap-1 px-2 py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-xs transition-colors"
-                >
-                  <XCircle className="h-3.5 w-3.5" /> Clear
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* ── TABLE ────────────────────────────────────────────────────────── */}
+        {STUDENT_LIST_OPTIONAL_COLUMNS.some(({ id }) => hiddenColumns[id]) && (
+          <style>{`
+            ${STUDENT_LIST_OPTIONAL_COLUMNS.map(
+              ({ id }, index) =>
+                hiddenColumns[id]
+                  ? `.student-list-table > thead > tr > :nth-child(${index + 2}), .student-list-table > tbody > tr > :nth-child(${index + 2}) { display: none !important; }`
+                  : "",
+            ).join("\n")}
+          `}</style>
+        )}
         <div className="bg-white border border-[#9F0712]/10 rounded-xl overflow-hidden">
           {loading ? (
             <div className="p-8">
@@ -2119,7 +2142,6 @@ const Page = () => {
                   key={i}
                   className="flex gap-4 items-center py-3 border-b border-gray-100 last:border-0"
                 >
-                  <div className="w-4 h-4 rounded bg-gray-100 animate-pulse flex-shrink-0" />
                   <div className="w-8 h-8 rounded-full bg-gray-100 animate-pulse flex-shrink-0" />
                   <div className="flex-1 space-y-1.5">
                     <div className="h-3 bg-gray-100 rounded-full animate-pulse w-40" />
@@ -2153,17 +2175,9 @@ const Page = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="student-list-table w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-100  bg-gradient-to-r from-[#991b1b] to-[#7f1d1d]  text-white">
-                    <th className="w-10 px-4 py-2.5">
-                      <input
-                        type="checkbox"
-                        checked={allPageSelected}
-                        onChange={toggleSelectAll}
-                        className="w-4 h-4 rounded border-gray-300 accent-[#9F0712] cursor-pointer"
-                      />
-                    </th>
                     <th className="px-3 py-2.5 text-left">
                       <button
                         onClick={() => handleSort("username")}
@@ -2172,10 +2186,10 @@ const Page = () => {
                         Student <SortIcon col="username" />
                       </button>
                     </th>
-                    <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-white uppercase tracking-wider hidden md:table-cell">
+                    <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-white uppercase tracking-wider">
                       Course
                     </th>
-                    <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-white uppercase tracking-wider hidden lg:table-cell">
+                    <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-white uppercase tracking-wider">
                       Trainer
                     </th>
                     <th className="px-3 py-2.5 text-left ">
@@ -2186,7 +2200,7 @@ const Page = () => {
                         Last Class <SortIcon col="completedTasks" />
                       </button>
                     </th>
-                    <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-white uppercase tracking-wider hidden xl:table-cell">
+                    <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-white uppercase tracking-wider">
                       Remark
                     </th>
                     <th className="px-3 py-2.5 text-right text-[11px] font-semibold  uppercase tracking-wider sticky right-0 bg-gradient-to-r from-[#991b1b] to-[#7f1d1d]  text-white ">
@@ -2198,10 +2212,24 @@ const Page = () => {
                   {paginatedStudents.map((student) => {
                     const derivedStatus = getDerivedStatus(student);
                     const latestClassDate = getLatestClassDate(student);
-                    const activityStatus = getActivityStatus(student);
+                    const activityStatus = latestClassDate
+                      ? getActivityStatus(student)
+                      : null;
                     const activityStatusConfig = activityStatus
                       ? ACTIVITY_STATUS_CONFIG[activityStatus]
                       : null;
+                    const studentStatusLabel =
+                      derivedStatus === "completed"
+                        ? "Completed"
+                        : activityStatusConfig?.label ?? "No activity";
+                    const studentStatusDotClass =
+                      activityStatus === "active"
+                        ? "bg-emerald-500"
+                        : activityStatus === "inactive"
+                          ? "bg-amber-500"
+                          : activityStatus === "incomplete"
+                            ? "bg-red-500"
+                            : "bg-gray-400";
                     const usesFollowUp = shouldUseFollowUp(student);
                     const followUpDisplayLabel = usesFollowUp
                       ? getFollowUpDisplayLabel(student)
@@ -2283,8 +2311,6 @@ const Page = () => {
                       );
                       setHoveredPreviewStudentId(student.id);
                     };
-                    const isChecked = selected.has(student.id);
-
                     return (
                       <tr
                         key={student.id}
@@ -2295,21 +2321,8 @@ const Page = () => {
                           }
                           router.push(`/${student.PrnNumber}`);
                         }}
-                        className={`cursor-pointer transition-colors hover:bg-gray-50 ${isChecked ? "bg-[#9F0712]/[0.03]" : ""}`}
+                        className="cursor-pointer transition-colors hover:bg-gray-50"
                       >
-                        {/* Checkbox */}
-                        <td
-                          className="w-10 px-4 py-3"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleSelect(student.id)}
-                            className="w-4 h-4 rounded border-gray-300 accent-[#9F0712] cursor-pointer"
-                          />
-                        </td>
-
                         {/* Student */}
                         <td className="px-3 py-3 min-w-[180px]">
                           <div
@@ -2349,7 +2362,13 @@ const Page = () => {
                               )}
                             </div>
                             <div className="min-w-0">
-                              <p className="text-sm font-semibold text-gray-900 truncate">
+                              <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900 truncate">
+                                <span
+                                  role="img"
+                                  aria-label={`Status: ${studentStatusLabel}`}
+                                  title={studentStatusLabel}
+                                  className={`inline-block h-3 w-3 flex-shrink-0 rounded-full border border-white ring-1 ring-black/10 ${studentStatusDotClass}`}
+                                />
                                 {student.username}
                               </p>
                               <p className="text-xs text-gray-400 font-mono truncate">
@@ -2364,7 +2383,7 @@ const Page = () => {
                         </td>
 
                         {/* Courses */}
-                        <td className="px-3 py-3 hidden md:table-cell">
+                        <td className="px-3 py-3">
                           {activeCourses.length > 0 ? (
                             <div className="flex flex-wrap gap-1 max-w-[220px]">
                               {activeCourses.slice(0, 2).map((c, i) => (
@@ -2394,7 +2413,7 @@ const Page = () => {
                         </td>
 
                         {/* Trainer */}
-                        <td className="px-3 py-3 hidden lg:table-cell">
+                        <td className="px-3 py-3">
                           {trainerEntries.some((item) => item.trainerLabel) ? (
                             <div className="space-y-0.5">
                               {trainerEntries.slice(0, 2).map((c, i) => (
@@ -2513,7 +2532,7 @@ const Page = () => {
 
                         {/* Remark */}
                         <td
-                          className="px-3 py-3 hidden xl:table-cell max-w-[240px]"
+                          className="px-3 py-3 max-w-[240px]"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="space-y-1">
@@ -2563,17 +2582,6 @@ const Page = () => {
                         >
                           {/* Inline quick actions */}
                           <div className="flex items-center justify-end gap-1">
-                            {derivedStatus === "no_course" && (
-                              <button
-                                onClick={() => {
-                                  setCourseStudent(student);
-                                  setShowNewCourseModal(true);
-                                }}
-                                className="hidden sm:flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-white bg-gradient-to-r from-[#991b1b] to-[#7f1d1d] transition-colors rounded-full"
-                              >
-                                <BookPlus className="h-3 w-3" /> Enroll
-                              </button>
-                            )}
                             {derivedStatus === "pending_trainer" &&
                               canAssignTrainer && (
                                 <button
@@ -2586,19 +2594,32 @@ const Page = () => {
                                   <UserCheck className="h-3 w-3" /> Assign
                                 </button>
                               )}
+                            {derivedStatus !== "no_course" && (
+                              <button
+                                type="button"
+                                aria-label="Record class"
+                                title="Record class"
+                                onClick={() => handleAddClass(student)}
+                                className="p-1.5 text-[#9F0712] bg-[#9F0712]/10 hover:bg-[#9F0712]/15 rounded-md transition-colors"
+                              >
+                                <MdAdd size={14} />
+                              </button>
+                            )}
                             <button
+                              type="button"
+                              aria-label="Add course"
+                              title="Add course"
                               onClick={() => {
-                                const courseDetailUrl =
-                                  getStudentCourseDetailUrl(student);
-                                if (!courseDetailUrl) {
+                                if (!student.PrnNumber) {
                                   toast.error("Contact admin for PRN");
                                   return;
                                 }
-                                router.push(courseDetailUrl);
+                                setCourseStudent(student);
+                                setShowNewCourseModal(true);
                               }}
-                              className="p-1.5 text-[#9F0712] bg-[#9F0712]/10 hover:bg-[#9F0712]/15 hover:text-[#9F0712] rounded-md transition-colors"
+                              className="p-1.5 text-[#9F0712] bg-[#9F0712]/10 hover:bg-[#9F0712]/15 rounded-md transition-colors"
                             >
-                              <Eye className="h-3.5 w-3.5" />
+                              <BookPlus className="h-3.5 w-3.5" />
                             </button>
                             <button
                               ref={(el) => {
@@ -3178,7 +3199,7 @@ const Page = () => {
                     toast.success("Course added!");
                     setShowNewCourseModal(false);
                     setCourseStudent(null);
-                    await fetchStudents();
+                    await fetchStudents(true);
                   } else {
                     toast.error("Student not found");
                   }
@@ -3475,106 +3496,6 @@ const Page = () => {
             </div>
           </div>
         )}
-      </Modal>
-
-      {/* Bulk Assign Trainer */}
-      <Modal
-        open={bulkAssignTrainerModalOpen}
-        onClose={() => {
-          setBulkAssignTrainerModalOpen(false);
-          setBulkSelectedTrainer("");
-        }}
-        title="Bulk Assign Trainer"
-        footer={
-          <>
-            <Btn
-              variant="ghost"
-              onClick={() => {
-                setBulkAssignTrainerModalOpen(false);
-                setBulkSelectedTrainer("");
-              }}
-            >
-              Cancel
-            </Btn>
-            <Btn
-              onClick={handleBulkAssignTrainer}
-              disabled={!bulkSelectedTrainer || selected.size === 0}
-            >
-              Assign Trainer
-            </Btn>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <div className="rounded-xl border border-[#9F0712]/10 bg-[#9F0712]/5 px-4 py-3">
-            <p className="text-sm font-semibold text-gray-900">
-              {selected.size} student{selected.size > 1 ? "s" : ""} selected
-            </p>
-            <p className="text-xs text-gray-500 mt-1">
-              The chosen trainer will be applied to all active courses for these
-              students.
-            </p>
-          </div>
-
-          <div>
-            <label className={labelCls}>Trainer</label>
-            <select
-              value={bulkSelectedTrainer}
-              onChange={(e) => setBulkSelectedTrainer(e.target.value)}
-              className={inputCls}
-            >
-              <option value="">Select trainer</option>
-              {trainers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name || t.username || t.email}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className={labelCls}>Selected Students</label>
-            <div className="max-h-44 overflow-y-auto rounded-xl border border-gray-200 bg-white divide-y divide-gray-100">
-              {students
-                .filter((student) => selected.has(student.id))
-                .map((student) => (
-                  <div
-                    key={student.id}
-                    className="px-3 py-2 text-sm text-gray-700"
-                  >
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-full bg-gradient-to-r from-[#991b1b] to-[#7f1d1d] text-white flex items-center justify-center overflow-hidden flex-shrink-0">
-                        {student.profileimage ? (
-                          <Image
-                            src={student.profileimage}
-                            alt={student.username}
-                            width={24}
-                            height={24}
-                            className="w-full h-full object-cover rounded-full"
-                            onError={(e) => {
-                              const target = e.target as HTMLImageElement;
-                              target.onerror = null;
-                              target.src = "/assets/logo1.png";
-                            }}
-                          />
-                        ) : (
-                          <span className="text-[10px] font-bold text-white">
-                            {student.username?.charAt(0)?.toUpperCase() || "?"}
-                          </span>
-                        )}
-                      </div>
-                      <div className="font-medium text-gray-900">
-                        {student.username}
-                      </div>
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      {student.PrnNumber || "No PRN"}
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
-        </div>
       </Modal>
 
       {/* Assign Trainer */}

@@ -14,12 +14,6 @@ import {
 } from "@/components/ui/dialog";
 import { authReady } from "@/lib/firebase";
 import { getTrialModeFromCoordinates } from "@/lib/trial-location";
-import {
-  DEFAULT_OFFLINE_TRIAL_SLOTS,
-  DEFAULT_ONLINE_TRIAL_SLOTS,
-  type TrialAvailabilityOverrides,
-} from "@/lib/trial-availability";
-import { formatTrialTime } from "@/app/enquire-form/utils";
 
 type Props = {
   open: boolean;
@@ -49,36 +43,6 @@ const REFERRAL_OPTIONS = [
   "walk-in / Signboard",
 ];
 
-function calculateAge(dateOfBirth: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return null;
-  const [year, month, day] = dateOfBirth.split("-").map(Number);
-  const birthDate = new Date(year, month - 1, day);
-  if (
-    birthDate.getFullYear() !== year ||
-    birthDate.getMonth() + 1 !== month ||
-    birthDate.getDate() !== day
-  ) {
-    return null;
-  }
-  const today = new Date();
-  let age = today.getFullYear() - year;
-  if (
-    today.getMonth() + 1 < month ||
-    (today.getMonth() + 1 === month && today.getDate() < day)
-  ) {
-    age -= 1;
-  }
-  if (age < 0) return null;
-  return age;
-}
-
-function getTodayDateInput() {
-  const today = new Date();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${today.getFullYear()}-${month}-${day}`;
-}
-
 function getTomorrowDateInput() {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
@@ -87,23 +51,10 @@ function getTomorrowDateInput() {
   return `${tomorrow.getFullYear()}-${month}-${day}`;
 }
 
-function getManualBookingTimes(
-  mode: "online" | "offline",
-  date: string,
-  configured?: string[],
-) {
-  if (new Date(`${date}T00:00:00.000Z`).getUTCDay() === 2) return [];
-  if (configured?.length) return configured;
-  return mode === "offline"
-    ? DEFAULT_OFFLINE_TRIAL_SLOTS
-    : DEFAULT_ONLINE_TRIAL_SLOTS;
-}
-
 export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [dateOfBirth, setDateOfBirth] = useState("");
   const [location, setLocation] = useState("");
   const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
   const [locationLoading, setLocationLoading] = useState(false);
@@ -111,60 +62,10 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
   const [selectedTrialMode, setSelectedTrialMode] = useState<"online" | "offline" | null>(null);
   const [trialDate, setTrialDate] = useState("");
   const [trialTime, setTrialTime] = useState("");
-  const [availableTimes, setAvailableTimes] = useState<string[]>([]);
-  const [availabilityLoading, setAvailabilityLoading] = useState(false);
-  const [availabilityError, setAvailabilityError] = useState("");
   const detectedTrialMode = selectedLocation
     ? getTrialModeFromCoordinates(selectedLocation.lat, selectedLocation.lng).trialMode
     : null;
   const trialMode = selectedTrialMode ?? detectedTrialMode;
-
-  useEffect(() => {
-    if (!trialDate || !trialMode || !selectedLocation) {
-      setAvailableTimes([]);
-      setTrialTime("");
-      setAvailabilityError("");
-      setAvailabilityLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setAvailabilityLoading(true);
-    setAvailabilityError("");
-    fetch(
-      `/api/free-trial/availability?mode=${trialMode}&from=${trialDate}&to=${trialDate}`,
-      { signal: controller.signal },
-    )
-      .then(async (response) => {
-        const result = (await response.json()) as {
-          success?: boolean;
-          availability?: TrialAvailabilityOverrides;
-          message?: string;
-        };
-        if (!response.ok || !result.success) {
-          throw new Error(result.message || "Unable to load trial times.");
-        }
-        const slots = getManualBookingTimes(
-          trialMode,
-          trialDate,
-          result.availability?.[trialDate],
-        );
-        if (!controller.signal.aborted) setAvailableTimes(slots);
-      })
-      .catch((loadError: unknown) => {
-        if (!controller.signal.aborted) {
-          setAvailabilityError(
-            loadError instanceof Error ? loadError.message : "Unable to load trial times.",
-          );
-          setAvailableTimes([]);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setAvailabilityLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [trialDate, trialMode, selectedLocation]);
 
   useEffect(() => {
     const search = location.trim();
@@ -236,13 +137,12 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
     payload.trialMode = trialMode;
     payload.trialDate = trialDate;
     payload.trialTime = trialTime;
-    const age = calculateAge(String(payload.dateOfBirth ?? ""));
-    if (age === null || age < 4 || age > 18) {
+    const age = Number(payload.age);
+    if (!Number.isInteger(age) || age < 4 || age > 18) {
       setError("Student age must be between 4 and 18.");
       return;
     }
     payload.age = age;
-    delete payload.dateOfBirth;
     setSaving(true);
     setError("");
 
@@ -271,7 +171,6 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
       setLocation("");
       setSelectedLocation(null);
       setSelectedTrialMode(null);
-      setDateOfBirth("");
       setTrialDate("");
       setTrialTime("");
       onOpenChange(false);
@@ -312,34 +211,25 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
               <input name="studentName" required maxLength={120} placeholder="e.g., Aarav Patil" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none placeholder:text-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100" />
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700">
-              <span>Date of birth <span aria-hidden="true" className="text-red-600">*</span></span>
+              <span>Age <span aria-hidden="true" className="text-red-600">*</span></span>
               <input
-                name="dateOfBirth"
-                type="date"
-                max={getTodayDateInput()}
-                value={dateOfBirth}
-                onChange={(event) => setDateOfBirth(event.target.value)}
+                name="age"
+                type="number"
+                min={4}
+                max={18}
+                step={1}
                 required
+                placeholder="Age in years"
                 className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
               />
-              <span className="text-xs font-normal text-stone-400">
-                Choose the child&apos;s birth date.
-              </span>
-              {dateOfBirth && (
-                <span className="text-xs font-normal text-stone-500" aria-live="polite">
-                  {calculateAge(dateOfBirth) === null
-                    ? "Enter a valid date of birth."
-                    : `Age: ${calculateAge(dateOfBirth)} years`}
-                </span>
-              )}
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700">
               <span>Contact number <span aria-hidden="true" className="text-red-600">*</span></span>
               <input name="contactNumber" type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} required placeholder="Parent/guardian’s 10-digit number" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none placeholder:text-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100" />
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700 sm:col-span-2">
-              <span>Email <span aria-hidden="true" className="text-red-600">*</span></span>
-              <input name="email" type="email" required maxLength={254} placeholder="Parent/guardian’s email address" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none placeholder:text-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100" />
+              <span>Email <span className="text-xs font-normal text-stone-400">(optional)</span></span>
+              <input name="email" type="email" maxLength={254} placeholder="Parent/guardian’s email address" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none placeholder:text-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100" />
             </label>
           </div>
 
@@ -482,54 +372,28 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
                 className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 disabled:bg-stone-100"
               />
               <span className="text-xs font-normal text-stone-400">
-                Choose a date to see available trial times.
+                Choose a date for the trial.
               </span>
             </label>
-            <div className="grid gap-1.5 text-sm font-medium text-stone-700">
+            <label className="grid gap-1.5 text-sm font-medium text-stone-700">
               <span>
                 Trial time <span aria-hidden="true" className="text-red-600">*</span>
               </span>
-              <div
-                role="group"
-                aria-label="Trial time"
+              <input
+                type="time"
+                step="60"
+                value={trialTime}
+                required
                 aria-required="true"
-                className="flex min-h-11 flex-wrap gap-2"
-              >
-                {availabilityLoading ? (
-                  <span className="inline-flex items-center gap-2 text-xs font-normal text-stone-500">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Loading times...
-                  </span>
-                ) : availabilityError ? (
-                  <span role="alert" className="text-xs font-normal text-red-700">
-                    {availabilityError}
-                  </span>
-                ) : availableTimes.length ? (
-                  availableTimes.map((time) => (
-                    <button
-                      key={time}
-                      type="button"
-                      aria-pressed={trialTime === time}
-                      onClick={() => setTrialTime(time)}
-                      className={`rounded-full border px-3 py-2 text-xs font-semibold ${
-                        trialTime === time
-                          ? "border-red-700 bg-red-700 text-white"
-                          : "border-stone-200 bg-white text-stone-700 hover:border-red-300"
-                      }`}
-                    >
-                      {formatTrialTime(time)}
-                    </button>
-                  ))
-                ) : (
-                  <span className="self-center text-xs font-normal text-stone-500">
-                    {!selectedLocation
-                      ? "Select a location first."
-                      : trialDate
-                        ? "No times available on this date. Choose another date."
-                        : "Select a date to see times."}
-                  </span>
-                )}
-              </div>
-            </div>
+                aria-label="Select a trial time"
+                onChange={(event) => setTrialTime(event.target.value)}
+                disabled={!selectedLocation || !trialDate}
+                className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 disabled:bg-stone-100"
+              />
+              <span className="text-xs font-normal text-stone-400">
+                Select any time.
+              </span>
+            </label>
           </div>
 
           {error && (

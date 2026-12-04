@@ -319,12 +319,17 @@ const Page = () => {
         firestore,
         "workshopRegistrations",
       );
-      const paymentsCollection = collection(firestore, "payments");
+      // This page only displays workshop payments. Reading the entire payments
+      // collection made this screen's cost grow with every unrelated payment.
+      const paymentsQuery = query(
+        collection(firestore, "payments"),
+        where("paymentFlow", "==", "workshop"),
+      );
 
       const [workshopRegistrationsSnapshot, paymentsSnapshot] =
         await Promise.all([
           getDocs(workshopRegistrationsCollection),
-          getDocs(paymentsCollection),
+          getDocs(paymentsQuery),
         ]);
 
       const workshopRegistrationData = workshopRegistrationsSnapshot.docs.map(

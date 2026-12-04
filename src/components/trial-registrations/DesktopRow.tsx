@@ -933,9 +933,9 @@ function DesktopRowImpl({
           {isClosed ? (
             <InlineRemark
               value={registration.closeRemark || ""}
-              label="Close remark"
+              label="Lead outcome remark"
               placeholder="Reason for closing…"
-              emptyLabel="Add close remark"
+              emptyLabel="Add lead outcome remark"
               canEdit={canEditTable}
               onSave={saveClose}
             />
