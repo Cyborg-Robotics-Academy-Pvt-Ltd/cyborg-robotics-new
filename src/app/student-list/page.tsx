@@ -334,6 +334,34 @@ function getFollowUpHistoryLabels(student: Student) {
 // ─── DERIVED STATUS LOGIC ─────────────────────────────────────────────────────
 type DerivedStatus = "active" | "pending_trainer" | "no_course" | "completed";
 
+const STUDENT_AVATAR_COLORS = [
+  "bg-[#9F0712]",
+  "bg-slate-600",
+  "bg-sky-700",
+  "bg-teal-700",
+  "bg-emerald-700",
+  "bg-amber-700",
+  "bg-indigo-700",
+  "bg-rose-700",
+] as const;
+
+function getStudentInitials(name?: string) {
+  const parts = name?.trim().split(/\s+/).filter(Boolean) || [];
+  if (parts.length === 0) return "?";
+
+  const first = parts[0][0];
+  const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
+  return `${first}${last}`.toUpperCase();
+}
+
+function getStudentAvatarColor(studentId: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < studentId.length; index += 1) {
+    hash = Math.imul(hash ^ studentId.charCodeAt(index), 16777619);
+  }
+  return STUDENT_AVATAR_COLORS[(hash >>> 0) % STUDENT_AVATAR_COLORS.length];
+}
+
 function getDerivedStatus(student: Student): DerivedStatus {
   if (!student.courses || student.courses.length === 0) return "no_course";
   const ongoingCourses = student.courses.filter(
@@ -530,10 +558,8 @@ function Btn({
 // ─── PAGE SIZES ───────────────────────────────────────────────────────────────
 const PAGE_SIZES = [20, 50, 100];
 const STUDENT_LIST_FILTERS_KEY = "student-list-filters";
-const STUDENT_LIST_SEARCH_HISTORY_KEY = "student-list-search-history";
 const STUDENT_LIST_COLUMN_VISIBILITY_STORAGE_KEY =
   "student-list-hidden-columns";
-const MAX_SEARCH_HISTORY_ITEMS = 8;
 const ACTIVITY_PAGE_SIZE = 10;
 const ACTIVITY_ACTOR_COLLECTIONS: Record<string, string> = {
   admin: "admins",
@@ -637,8 +663,8 @@ const Page = () => {
 
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
-  const [searchHistory, setSearchHistory] = useState<string[]>([]);
-  const [showSearchHistory, setShowSearchHistory] = useState(false);
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [trainerFilter, setTrainerFilter] = useState("");
   const trainerFilterDefaultedForUserRef = useRef<string | null>(null);
   const [centerFilter, setCenterFilter] = useState("");
@@ -781,47 +807,6 @@ const Page = () => {
     setDateTime(format(nextDate, "yyyy-MM-dd'T'HH:mm"));
   };
 
-  const saveSearchHistory = useCallback((value: string) => {
-    const trimmed = value.trim();
-    if (!trimmed) return;
-
-    setSearchHistory((previous) => {
-      const next = [
-        trimmed,
-        ...previous.filter(
-          (item) => item.toLowerCase() !== trimmed.toLowerCase(),
-        ),
-      ].slice(0, MAX_SEARCH_HISTORY_ITEMS);
-
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(
-          STUDENT_LIST_SEARCH_HISTORY_KEY,
-          JSON.stringify(next),
-        );
-      }
-
-      return next;
-    });
-  }, []);
-
-  const applySearchHistory = useCallback(
-    (value: string) => {
-      setSearchTerm(value);
-      setShowSearchHistory(false);
-      saveSearchHistory(value);
-    },
-    [saveSearchHistory],
-  );
-
-  const clearSearchHistory = useCallback(() => {
-    setSearchHistory([]);
-    setShowSearchHistory(false);
-
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(STUDENT_LIST_SEARCH_HISTORY_KEY);
-    }
-  }, []);
-
   // ── Data functions (ALL PRESERVED) ──────────────────────────────────────────
   const fetchStudents = useCallback(async (forceRefresh = false) => {
     setLoading(true);
@@ -931,13 +916,8 @@ const Page = () => {
     const savedFilters = window.sessionStorage.getItem(
       STUDENT_LIST_FILTERS_KEY,
     );
-    if (!savedFilters) {
-      setFiltersRestored(true);
-      return;
-    }
-
     try {
-      const parsed = JSON.parse(savedFilters) as {
+      const parsed = (savedFilters ? JSON.parse(savedFilters) : {}) as {
         searchTerm?: string;
         trainerFilter?: string;
         centerFilter?: string;
@@ -949,12 +929,47 @@ const Page = () => {
         pageSize?: number;
       };
 
-      setSearchTerm(parsed.searchTerm || "");
-      setTrainerFilter(parsed.trainerFilter || "");
-      setCenterFilter(parsed.centerFilter || "");
-      setActivityFilter(parsed.activityFilter || "");
-      setFollowUpFilter(parsed.followUpFilter || "");
-      setNextFollowUpDateFilter(parsed.nextFollowUpDateFilter || "");
+      const params = new URLSearchParams(window.location.search);
+      const filterQueryKeys = [
+        "search",
+        "center",
+        "trainer",
+        "status",
+        "followUp",
+        "date",
+        "dateFrom",
+        "dateTo",
+      ];
+      const hasUrlFilters = filterQueryKeys.some((key) => params.has(key));
+      const queryOrSaved = (key: string, savedValue?: string) =>
+        hasUrlFilters ? params.get(key) || "" : savedValue || "";
+      const status = queryOrSaved("status", parsed.activityFilter);
+      const followUp = queryOrSaved("followUp", parsed.followUpFilter);
+      const followUpDate = hasUrlFilters
+        ? params.has("date")
+          ? params.get("date") || ""
+          : params.get("dateFrom") || params.get("dateTo") || ""
+        : parsed.nextFollowUpDateFilter || "";
+
+      setSearchTerm(queryOrSaved("search", parsed.searchTerm));
+      setTrainerFilter(queryOrSaved("trainer", parsed.trainerFilter));
+      setCenterFilter(queryOrSaved("center", parsed.centerFilter));
+      setActivityFilter(
+        status === "active" ||
+          status === "inactive" ||
+          status === "incomplete"
+          ? status
+          : "",
+      );
+      setFollowUpFilter(
+        followUp === "first" ||
+          followUp === "second" ||
+          followUp === "not_interested" ||
+          followUp === "joined"
+          ? followUp
+          : "",
+      );
+      setNextFollowUpDateFilter(followUpDate);
       setActiveTab(parsed.activeTab || "all");
       setPage(parsed.page || 1);
       setPageSize(parsed.pageSize || 20);
@@ -966,33 +981,40 @@ const Page = () => {
   }, []);
 
   useEffect(() => {
+    const timer = window.setTimeout(
+      () => setDebouncedSearchTerm(searchTerm),
+      300,
+    );
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    const handleSlashShortcut = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        event.key !== "/" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        (target instanceof HTMLElement &&
+          (target.isContentEditable ||
+            ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)))
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    };
+
+    document.addEventListener("keydown", handleSlashShortcut);
+    return () => document.removeEventListener("keydown", handleSlashShortcut);
+  }, []);
+
+  useEffect(() => {
     fetchStudents();
     fetchTrainers();
   }, [fetchStudents, fetchTrainers]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    try {
-      const savedHistory = window.localStorage.getItem(
-        STUDENT_LIST_SEARCH_HISTORY_KEY,
-      );
-      if (!savedHistory) return;
-
-      const parsed = JSON.parse(savedHistory);
-      if (!Array.isArray(parsed)) return;
-
-      setSearchHistory(
-        parsed
-          .filter((item): item is string => typeof item === "string")
-          .map((item) => item.trim())
-          .filter(Boolean)
-          .slice(0, MAX_SEARCH_HISTORY_ITEMS),
-      );
-    } catch (error) {
-      console.error("Failed to restore student search history:", error);
-    }
-  }, []);
 
   useEffect(() => {
     if (!columnVisibilityStorageKey) {
@@ -1042,19 +1064,6 @@ const Page = () => {
   }, [columnVisibilityStorageKey, hiddenColumns, hydratedColumnKey]);
 
   useEffect(() => {
-    if (!filtersRestored) return;
-
-    const trimmed = searchTerm.trim();
-    if (!trimmed) return;
-
-    const historyTimer = window.setTimeout(() => {
-      saveSearchHistory(trimmed);
-    }, 800);
-
-    return () => window.clearTimeout(historyTimer);
-  }, [searchTerm, filtersRestored, saveSearchHistory]);
-
-  useEffect(() => {
     const handler = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
       if (!t.closest(".dropdown-trigger") && !t.closest(".dropdown-menu"))
@@ -1092,6 +1101,41 @@ const Page = () => {
     activeTab,
     page,
     pageSize,
+    filtersRestored,
+  ]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !filtersRestored) return;
+
+    const url = new URL(window.location.href);
+    const filters = {
+      search: searchTerm.trim(),
+      center: centerFilter,
+      trainer: trainerFilter,
+      status: activityFilter,
+      followUp: followUpFilter,
+      date: nextFollowUpDateFilter,
+    };
+
+    url.searchParams.delete("dateFrom");
+    url.searchParams.delete("dateTo");
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    });
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+  }, [
+    searchTerm,
+    centerFilter,
+    trainerFilter,
+    activityFilter,
+    followUpFilter,
+    nextFollowUpDateFilter,
     filtersRestored,
   ]);
 
@@ -1259,8 +1303,8 @@ const Page = () => {
         return true;
       })
       .filter((s) => {
-        if (!searchTerm) return true;
-        const t = searchTerm.toLowerCase();
+        if (!debouncedSearchTerm) return true;
+        const t = debouncedSearchTerm.toLowerCase();
         return (
           s.username?.toLowerCase().includes(t) ||
           s.PrnNumber?.toLowerCase().includes(t) ||
@@ -1322,7 +1366,6 @@ const Page = () => {
       })
       .filter((s) => {
         if (!activityFilter) return true;
-        if (!getLatestClassDate(s)) return false;
         return getActivityStatus(s) === activityFilter;
       })
       .filter((s) => {
@@ -1336,7 +1379,9 @@ const Page = () => {
         const followUpDate = parseDateValue(s.followUpDate);
         if (!followUpDate) return false;
 
-        return format(followUpDate, "yyyy-MM-dd") === nextFollowUpDateFilter;
+        return (
+          format(followUpDate, "yyyy-MM-dd") === nextFollowUpDateFilter
+        );
       })
       .sort((a, b) => {
         if (activeTab === "ongoing") {
@@ -1363,7 +1408,7 @@ const Page = () => {
   }, [
     students,
     activeTab,
-    searchTerm,
+    debouncedSearchTerm,
     trainerFilter,
     trainerFilterOptions,
     centerFilter,
@@ -1380,6 +1425,70 @@ const Page = () => {
     () => filteredStudents.slice((page - 1) * pageSize, page * pageSize),
     [filteredStudents, page, pageSize],
   );
+  const activeFilterChips: Array<{
+    key: string;
+    label: string;
+    clear: () => void;
+  }> = [];
+  if (searchTerm.trim()) {
+    activeFilterChips.push({
+      key: "search",
+      label: `Search: ${searchTerm.trim()}`,
+      clear: () => setSearchTerm(""),
+    });
+  }
+  if (centerFilter) {
+    activeFilterChips.push({
+      key: "center",
+      label: `Center: ${centerFilter}`,
+      clear: () => setCenterFilter(""),
+    });
+  }
+  if (trainerFilter) {
+    activeFilterChips.push({
+      key: "trainer",
+      label: `Trainer: ${
+        trainerFilterOptions.find((option) => option.value === trainerFilter)
+          ?.label || trainerFilter
+      }`,
+      clear: () => setTrainerFilter(""),
+    });
+  }
+  if (activityFilter) {
+    activeFilterChips.push({
+      key: "status",
+      label: `Status: ${ACTIVITY_STATUS_CONFIG[activityFilter].label}`,
+      clear: () => setActivityFilter(""),
+    });
+  }
+  if (followUpFilter) {
+    const followUpLabels: Record<Exclude<FollowUpFilter, "">, string> = {
+      first: "First follow-up",
+      second: "Second follow-up",
+      not_interested: "Not interested",
+      joined: "Joined",
+    };
+    activeFilterChips.push({
+      key: "followUp",
+      label: `Follow-up: ${followUpLabels[followUpFilter]}`,
+      clear: () => setFollowUpFilter(""),
+    });
+  }
+  if (nextFollowUpDateFilter) {
+    activeFilterChips.push({
+      key: "followUpDate",
+      label: `Follow-up date: ${nextFollowUpDateFilter}`,
+      clear: () => setNextFollowUpDateFilter(""),
+    });
+  }
+  const clearAllFilters = () => {
+    setSearchTerm("");
+    setCenterFilter("");
+    setTrainerFilter("");
+    setActivityFilter("");
+    setFollowUpFilter("");
+    setNextFollowUpDateFilter("");
+  };
 
   // ── Sort helper ────────────────────────────────────────────────────────────
   const handleSort = (col: "PrnNumber" | "username" | "completedTasks") => {
@@ -2166,11 +2275,31 @@ const Page = () => {
     return {
       total: active.length,
       active: active.filter((s) => getDerivedStatus(s) === "active").length,
+      ongoing: active.filter(
+        (s) =>
+          s.courses.length > 0 &&
+          s.courses.some(
+            (c) =>
+              c.completed !== true &&
+              (!c.status || c.status.toLowerCase() !== "complete"),
+          ),
+      ).length,
+      completed: active.filter((s) => getDerivedStatus(s) === "completed")
+        .length,
       needsTrainer: active.filter(
         (s) => getDerivedStatus(s) === "pending_trainer",
       ).length,
       noCourse: active.filter((s) => getDerivedStatus(s) === "no_course")
         .length,
+      activeStatus: active.filter(
+        (s) => getActivityStatus(s) === "active",
+      ).length,
+      inactiveStatus: active.filter(
+        (s) => getActivityStatus(s) === "inactive",
+      ).length,
+      incompleteStatus: active.filter(
+        (s) => getActivityStatus(s) === "incomplete",
+      ).length,
     };
   }, [students]);
 
@@ -2228,10 +2357,10 @@ const Page = () => {
 
   // ── Tabs ───────────────────────────────────────────────────────────────────
   const TABS = [
-    { key: "all", label: "All" },
-    { key: "ongoing", label: "Ongoing" },
-    { key: "hold", label: "Completed" },
-    { key: "no_course", label: "No Course" },
+    { key: "all", label: "All", count: statCounts.total },
+    { key: "ongoing", label: "Ongoing", count: statCounts.ongoing },
+    { key: "hold", label: "Completed", count: statCounts.completed },
+    { key: "no_course", label: "No Course", count: statCounts.noCourse },
   ];
 
   // ══════════════════════════════════════════════════════════════════════════════
@@ -2280,108 +2409,95 @@ const Page = () => {
 
       <div className="max-w-screen-xl mx-auto px-5 py-5">
         {/* ── STAT CARDS ───────────────────────────────────────────────────── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-          {[
-            {
-              label: "Total Students",
-              value: statCounts.total,
-              icon: Users,
-              color: "text-gray-700",
-              bg: "bg-white",
-            },
-          ].map(({ label, value, icon: Icon, color, bg }) => (
-            <div
-              key={label}
-              className={`${bg} border border-gray-200 rounded-xl p-3.5 flex items-start gap-3`}
-            >
-              <div className={`mt-0.5 ${color} opacity-80`}>
-                <Icon className="h-4 w-4" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 font-medium leading-none mb-1">
-                  {label}
+        <div className="mb-4 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-[border-color,box-shadow] hover:border-slate-300 hover:shadow-md sm:flex sm:items-center sm:gap-5">
+          <div className="mb-2 flex items-center justify-between gap-2 sm:mb-0 sm:w-48 sm:shrink-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-purple-50">
+                <UserCheck className="h-4 w-4 text-purple-700" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-700">
+                  Student Status
                 </p>
-                <p className={`text-2xl font-bold leading-none ${color}`}>
-                  {value}
+                <p className="text-[10px] text-slate-400">
+                  Click a status to filter
                 </p>
               </div>
             </div>
-          ))}
+          </div>
+          <div className="grid flex-1 grid-cols-3 gap-1.5">
+            {(
+              [
+                ["active", "Active", statCounts.activeStatus, "text-emerald-700"],
+                ["inactive", "Inactive", statCounts.inactiveStatus, "text-amber-700"],
+                ["incomplete", "Incomplete", statCounts.incompleteStatus, "text-red-700"],
+              ] as const
+            ).map(([status, statusLabel, count, statusColor]) => (
+              <button
+                key={status}
+                type="button"
+                aria-label={`Filter ${statusLabel} students`}
+                aria-pressed={activityFilter === status}
+                onClick={() => {
+                  setActiveTab("all");
+                  setTrainerFilter("");
+                  setActivityFilter(status);
+                  setPage(1);
+                }}
+                className={`rounded-lg border px-2 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9F0712]/40 ${
+                  activityFilter === status
+                    ? "border-[#9F0712]/30 bg-rose-50/70 shadow-sm"
+                    : "border-slate-100 bg-slate-50 hover:border-slate-200 hover:bg-white"
+                }`}
+              >
+                <span className={`block text-base font-bold leading-none tabular-nums ${statusColor}`}>
+                  {count}
+                </span>
+                <span className="mt-1 block truncate text-[10px] font-medium text-slate-500">
+                  {statusLabel}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* ── FILTER TOOLBAR ───────────────────────────────────────────────── */}
         <div className="bg-white border border-[#9F0712]/10 rounded-xl p-3 mb-3 flex flex-col gap-3">
-          {/* Row 1: Search + dropdowns */}
-          <div className="flex flex-col sm:flex-row gap-2">
-            <div className="flex-1 relative">
+          {/* Row 1: Search + filters */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[220px] flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setShowSearchHistory(true);
-                }}
-                onFocus={() => setShowSearchHistory(true)}
-                onBlur={() => {
-                  window.setTimeout(() => setShowSearchHistory(false), 150);
-                  saveSearchHistory(searchTerm);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    saveSearchHistory(searchTerm);
-                    setShowSearchHistory(false);
-                  }
-                }}
+                aria-label="Search students"
+                aria-keyshortcuts="/"
+                onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search name or PRN…"
                 className="w-full pl-8 pr-8 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:bg-white focus:border-[#9F0712] transition-all"
               />
-              {searchTerm && (
+              {searchTerm ? (
                 <button
+                  type="button"
+                  aria-label="Clear search"
                   className="absolute right-2.5 top-1/2 -translate-y-1/2"
-                  onClick={() => {
-                    setSearchTerm("");
-                    setShowSearchHistory(true);
-                  }}
+                  onClick={() => setSearchTerm("")}
                 >
                   <XCircle className="h-3.5 w-3.5 text-gray-400 hover:text-gray-600" />
                 </button>
-              )}
-              {showSearchHistory && searchHistory.length > 0 && (
-                <div
-                  className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg"
-                  onMouseDown={(e) => e.preventDefault()}
+              ) : (
+                <kbd
+                  title="Press / for quick search"
+                  aria-label="Quick search shortcut: /"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] text-gray-400"
                 >
-                  <div className="flex items-center justify-between border-b border-gray-100 px-3 py-2">
-                    <span className="text-xs font-semibold text-gray-500">
-                      Recent searches
-                    </span>
-                    <button
-                      type="button"
-                      onClick={clearSearchHistory}
-                      className="flex items-center gap-1 text-[11px] font-semibold text-gray-400 hover:text-[#9F0712]"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      Clear
-                    </button>
-                  </div>
-                  <div className="max-h-56 overflow-y-auto py-1">
-                    {searchHistory.map((item) => (
-                      <button
-                        key={item}
-                        type="button"
-                        onClick={() => applySearchHistory(item)}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-[#9F0712]/5 hover:text-[#9F0712]"
-                      >
-                        <Clock className="h-3.5 w-3.5 text-gray-400" />
-                        <span className="truncate">{item}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                  /
+                </kbd>
               )}
             </div>
             <select
+              aria-label="Center"
               value={centerFilter}
               onChange={(e) => setCenterFilter(e.target.value)}
               className="px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#9F0712] min-w-[140px]"
@@ -2393,6 +2509,7 @@ const Page = () => {
               <option value="Kharadi">Kharadi</option>
             </select>
             <select
+              aria-label="Trainer"
               value={trainerFilter}
               onChange={(e) => setTrainerFilter(e.target.value)}
               className="px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#9F0712] min-w-[140px]"
@@ -2406,18 +2523,20 @@ const Page = () => {
               ))}
             </select>
             <select
+              aria-label="Status"
               value={activityFilter}
               onChange={(e) =>
                 setActivityFilter(e.target.value as ActivityStatus | "")
               }
               className="px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#9F0712] min-w-[140px]"
             >
-              <option value="">All Activity</option>
+              <option value="">All Statuses</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
               <option value="incomplete">Incomplete</option>
             </select>
             <select
+              aria-label="Follow-up"
               value={followUpFilter}
               onChange={(e) =>
                 setFollowUpFilter(e.target.value as FollowUpFilter)
@@ -2432,12 +2551,44 @@ const Page = () => {
             </select>
             <input
               type="date"
+              aria-label="Next follow-up date"
               value={nextFollowUpDateFilter}
-              onChange={(e) => setNextFollowUpDateFilter(e.target.value)}
+              onChange={(event) =>
+                setNextFollowUpDateFilter(event.target.value)
+              }
               className="px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-[#9F0712] min-w-[160px]"
               title="Filter by Next Follow Up date"
             />
+            {activeFilterChips.length > 0 && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium text-[#9F0712] hover:bg-[#9F0712]/5"
+              >
+                Clear all
+              </button>
+            )}
           </div>
+
+          {activeFilterChips.length > 0 && (
+            <div
+              aria-label="Active filters"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {activeFilterChips.map((filter) => (
+                <button
+                  key={filter.key}
+                  type="button"
+                  onClick={filter.clear}
+                  aria-label={`Remove ${filter.label} filter`}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#9F0712]/15 bg-[#9F0712]/5 px-2.5 py-1 text-xs font-medium text-[#9F0712] hover:bg-[#9F0712]/10"
+                >
+                  <span className="truncate">{filter.label}</span>
+                  <XCircle aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Row 2: Tabs + refresh */}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2447,9 +2598,18 @@ const Page = () => {
                   <button
                     key={t.key}
                     onClick={() => setActiveTab(t.key)}
-                    className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${activeTab === t.key ? "bg-white text-[#9F0712] shadow-sm" : "text-gray-500 hover:text-[#9F0712]"}`}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors ${activeTab === t.key ? "bg-white text-[#9F0712] shadow-sm" : "text-gray-500 hover:text-[#9F0712]"}`}
                   >
                     {t.label}
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums text-[#9F0712] ${
+                        activeTab === t.key
+                          ? "bg-[#9F0712]/10"
+                          : "bg-[#9F0712]/5"
+                      }`}
+                    >
+                      {t.count}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -2737,7 +2897,9 @@ const Page = () => {
                               )
                             }
                           >
-                            <div className="w-12 h-12 rounded-full bg-gradient-to-r from-[#991b1b] to-[#7f1d1d]  text-white flex items-center justify-center flex-shrink-0">
+                            <div
+                              className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full text-white ${getStudentAvatarColor(student.id)}`}
+                            >
                               {student.profileimage ? (
                                 <Image
                                   src={student.profileimage}
@@ -2753,8 +2915,7 @@ const Page = () => {
                                 />
                               ) : (
                                 <span className="text-xs font-bold text-white">
-                                  {student.username?.charAt(0)?.toUpperCase() ||
-                                    "?"}
+                                  {getStudentInitials(student.username)}
                                 </span>
                               )}
                             </div>
@@ -3252,7 +3413,7 @@ const Page = () => {
               type="search"
               value={activitySearch}
               onChange={(event) => setActivitySearch(event.target.value)}
-              placeholder="Search by student, actor, action, or PRN"
+              placeholder="Search by student, trainer name, action or PRN No"
               aria-label="Search student activity"
               className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#9F0712] focus:bg-white focus:ring-2 focus:ring-[#9F0712]/10"
             />
