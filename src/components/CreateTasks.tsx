@@ -236,7 +236,7 @@ const CreateTasks = () => {
         }
 
         await updateDoc(studentRef, { tasks: updatedTasks });
-        const currentUser = auth.currentUser;
+        const currentUser = auth?.currentUser;
         void safeWriteStudentActivityLog({
           actorUid: currentUser?.uid || null,
           actorName:
@@ -328,7 +328,7 @@ const CreateTasks = () => {
           ) || [];
 
         await updateDoc(studentRef, { tasks: updatedTasks });
-        const currentUser = auth.currentUser;
+        const currentUser = auth?.currentUser;
         void safeWriteStudentActivityLog({
           actorUid: currentUser?.uid || null,
           actorName:

@@ -617,7 +617,7 @@ export default function TrainerDashboard() {
         studentName: classStudent.username,
         prnNumber: classStudent.prnNumber || studentData.PrnNumber || null,
         action: "Class added",
-        details: `1 class added to ${courseLabel}.`,
+        details: `Class "${classTitle}" added to ${courseLabel}.`,
         notificationMessage: `Class "${classTitle}" for ${courseLabel} added for ${classStudent.username}`,
       }).then((activityLogged) => {
         if (!activityLogged) {

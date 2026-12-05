@@ -20,6 +20,7 @@ import {
   orderBy,
   limit,
   startAfter,
+  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
@@ -626,6 +627,7 @@ const Page = () => {
   const { user, userRole } = useAuth();
   const router = useRouter();
   const canAssignTrainer = userRole === "admin";
+  const canManageStudentActivity = userRole === "admin";
 
   // ── State ──────────────────────────────────────────────────────────────────
   const [students, setStudents] = useState<Student[]>([]);
@@ -705,6 +707,10 @@ const Page = () => {
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityHasMore, setActivityHasMore] = useState(false);
   const [activityError, setActivityError] = useState("");
+  const [selectedActivityIds, setSelectedActivityIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const [deletingActivity, setDeletingActivity] = useState(false);
   const activityCursor = useRef<QueryDocumentSnapshot<DocumentData> | null>(
     null,
   );
@@ -1549,6 +1555,48 @@ const Page = () => {
       void loadStudentActivity();
     }
     return true;
+  };
+
+  const deleteStudentActivityEntries = async (activityIds: string[]) => {
+    if (!canManageStudentActivity || deletingActivity || activityLoading) return;
+
+    const ids = [...new Set(activityIds)];
+    if (ids.length === 0) return;
+
+    const confirmationMessage =
+      ids.length === 1
+        ? "Delete this student activity update? This cannot be undone."
+        : `Delete these ${ids.length} student activity updates? This cannot be undone.`;
+    if (!window.confirm(confirmationMessage)) return;
+
+    setDeletingActivity(true);
+    try {
+      for (let index = 0; index < ids.length; index += 500) {
+        const batch = writeBatch(db);
+        ids
+          .slice(index, index + 500)
+          .forEach((id) =>
+            batch.delete(doc(db, "studentActivityLogs", id)),
+          );
+        await batch.commit();
+      }
+
+      toast.success(
+        ids.length === 1
+          ? "Student activity update deleted."
+          : `${ids.length} student activity updates deleted.`,
+      );
+    } catch (error) {
+      console.error("Failed to delete student activity:", error);
+      toast.error(
+        "Could not delete all selected activity updates. The list has been refreshed.",
+      );
+    } finally {
+      setSelectedActivityIds(new Set());
+      activityCursor.current = null;
+      await loadStudentActivity();
+      setDeletingActivity(false);
+    }
   };
 
   // ── ALL data mutation functions PRESERVED ──────────────────────────────────
@@ -2461,6 +2509,7 @@ const Page = () => {
                 className="!bg-red-800 !text-white !border-red-800 hover:!bg-red-900"
                 onClick={() => {
                   setActivityModalOpen(true);
+                  setSelectedActivityIds(new Set());
                   activityCursor.current = null;
                   void loadStudentActivity();
                 }}
@@ -3175,7 +3224,10 @@ const Page = () => {
 
       <Modal
         open={activityModalOpen}
-        onClose={() => setActivityModalOpen(false)}
+        onClose={() => {
+          setActivityModalOpen(false);
+          setSelectedActivityIds(new Set());
+        }}
         title={
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#9F0712]/10 text-[#9F0712]">
@@ -3215,12 +3267,80 @@ const Page = () => {
               </span>
             )}
           </div>
+          {canManageStudentActivity && activityEntries.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2">
+              <label className="flex items-center gap-2 text-xs font-medium text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={
+                    filteredActivityEntries.length > 0 &&
+                    filteredActivityEntries.every((entry) =>
+                      selectedActivityIds.has(entry.id),
+                    )
+                  }
+                  onChange={(event) => {
+                    const shouldSelect = event.target.checked;
+                    setSelectedActivityIds((current) => {
+                      const next = new Set(current);
+                      filteredActivityEntries.forEach(({ id }) => {
+                        if (shouldSelect) next.add(id);
+                        else next.delete(id);
+                      });
+                      return next;
+                    });
+                  }}
+                  disabled={
+                    deletingActivity ||
+                    activityLoading ||
+                    filteredActivityEntries.length === 0
+                  }
+                  className="h-4 w-4 accent-[#9F0712]"
+                  aria-label="Select all matching student activity updates"
+                />
+                Select all matching ({filteredActivityEntries.length})
+              </label>
+              {selectedActivityIds.size > 0 && (
+                <Btn
+                  variant="danger"
+                  size="sm"
+                  disabled={deletingActivity || activityLoading}
+                  onClick={() =>
+                    void deleteStudentActivityEntries([
+                      ...selectedActivityIds,
+                    ])
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {deletingActivity
+                    ? "Deleting..."
+                    : `Delete selected (${selectedActivityIds.size})`}
+                </Btn>
+              )}
+            </div>
+          )}
           {filteredActivityEntries.map((entry) => (
             <article
               key={entry.id}
               className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-gray-300"
             >
               <div className="flex items-start gap-3">
+                {canManageStudentActivity && (
+                  <input
+                    type="checkbox"
+                    checked={selectedActivityIds.has(entry.id)}
+                    onChange={(event) => {
+                      setSelectedActivityIds((current) => {
+                        const next = new Set(current);
+                        if (event.target.checked) next.add(entry.id);
+                        else next.delete(entry.id);
+                        return next;
+                      });
+                    }}
+                    disabled={deletingActivity || activityLoading}
+                    className="mt-2 h-4 w-4 shrink-0 accent-[#9F0712]"
+                    aria-label={`Select activity update for ${entry.studentName}`}
+                  />
+                )}
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#9F0712]/10 text-[#9F0712]">
                   <History className="h-4 w-4" />
                 </span>
@@ -3247,12 +3367,28 @@ const Page = () => {
                         </div>
                       </div>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-gray-500">
-                      <Clock className="h-3.5 w-3.5" />
-                      {entry.createdAt
-                        ? `${format(entry.createdAt, "d MMM yyyy").toLowerCase()} · ${format(entry.createdAt, "h:mm a").toLowerCase()}`
-                        : "Time unavailable"}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
+                        <Clock className="h-3.5 w-3.5" />
+                        {entry.createdAt
+                          ? `${format(entry.createdAt, "d MMM yyyy").toLowerCase()} · ${format(entry.createdAt, "h:mm a").toLowerCase()}`
+                          : "Time unavailable"}
+                      </span>
+                      {canManageStudentActivity && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void deleteStudentActivityEntries([entry.id])
+                          }
+                          disabled={deletingActivity || activityLoading}
+                          aria-label={`Delete activity update for ${entry.studentName}`}
+                          title="Delete update"
+                          className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-red-50 hover:text-[#9F0712] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {entry.details && (
                     <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2.5 text-xs leading-5 text-gray-600">
