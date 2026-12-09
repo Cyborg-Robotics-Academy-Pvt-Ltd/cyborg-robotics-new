@@ -587,6 +587,33 @@ function getActivityInitials(name: string) {
   );
 }
 
+function isCloudinaryImage(imageUrl: string) {
+  try {
+    const imageUrlObject = new URL(imageUrl);
+    return (
+      imageUrlObject.hostname === "res.cloudinary.com" &&
+      imageUrlObject.pathname.includes("/image/upload/")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function cloudinaryAvatarLoader({
+  src,
+  width,
+}: {
+  src: string;
+  width: number;
+}) {
+  const imageUrl = new URL(src);
+  imageUrl.pathname = imageUrl.pathname.replace(
+    "/image/upload/",
+    `/image/upload/w_${width},h_${width},c_fill,f_auto,q_auto/`,
+  );
+  return imageUrl.toString();
+}
+
 function StudentActivityAvatar({
   name,
   imageUrl,
@@ -595,7 +622,6 @@ function StudentActivityAvatar({
   imageUrl?: string;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
-
   return (
     <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#9F0712] to-[#6F0710] text-xs font-bold text-white">
       {imageUrl && !imageFailed ? (
@@ -603,6 +629,10 @@ function StudentActivityAvatar({
           src={imageUrl}
           alt=""
           fill
+          loader={
+            isCloudinaryImage(imageUrl) ? cloudinaryAvatarLoader : undefined
+          }
+          loading="lazy"
           sizes="40px"
           className="object-cover"
           onError={() => setImageFailed(true)}
@@ -650,8 +680,10 @@ let trainerListRequest: Promise<Trainer[]> | null = null;
 
 // ══════════════════════════════════════════════════════════════════════════════
 const Page = () => {
-  const { user, userRole } = useAuth();
+  const { user, userRole, loading: authLoading } = useAuth();
   const router = useRouter();
+  const canViewStudentList =
+    !!user && (userRole === "admin" || userRole === "trainer");
   const canAssignTrainer = userRole === "admin";
   const canManageStudentActivity = userRole === "admin";
 
@@ -809,6 +841,8 @@ const Page = () => {
 
   // ── Data functions (ALL PRESERVED) ──────────────────────────────────────────
   const fetchStudents = useCallback(async (forceRefresh = false) => {
+    if (authLoading || !canViewStudentList) return;
+
     setLoading(true);
     try {
       const now = Date.now();
@@ -873,9 +907,11 @@ const Page = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [authLoading, canViewStudentList]);
 
   const fetchTrainers = useCallback(async (forceRefresh = false) => {
+    if (authLoading || !canViewStudentList) return;
+
     try {
       let list = !forceRefresh && trainerListCache &&
         Date.now() - trainerListCache.cachedAt < TRAINER_CACHE_TTL_MS
@@ -908,7 +944,7 @@ const Page = () => {
     } catch (e) {
       console.error(e);
     }
-  }, []);
+  }, [authLoading, canViewStudentList]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1012,9 +1048,16 @@ const Page = () => {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!canViewStudentList) {
+      setStudents([]);
+      setTrainers([]);
+      setLoading(false);
+      return;
+    }
     fetchStudents();
     fetchTrainers();
-  }, [fetchStudents, fetchTrainers]);
+  }, [authLoading, canViewStudentList, fetchStudents, fetchTrainers]);
 
   useEffect(() => {
     if (!columnVisibilityStorageKey) {
@@ -1602,6 +1645,13 @@ const Page = () => {
           actorCollection && actorUid
             ? `${actorCollection}/${actorUid}`
             : "";
+        const student = studentsById.get(studentId);
+        const loggedStudentName =
+          typeof data.studentName === "string" ? data.studentName.trim() : "";
+        const studentName =
+          loggedStudentName && loggedStudentName.toLowerCase() !== "unknown student"
+            ? loggedStudentName
+            : student?.username?.trim() || "Unknown student";
         const createdAtValue = data.createdAt;
         const createdAt =
           createdAtValue && typeof createdAtValue.toDate === "function"
@@ -1615,8 +1665,8 @@ const Page = () => {
             data.actorProfileImage ||
             (actorProfileKey ? actorProfileImages.get(actorProfileKey) : ""),
           actorRole: data.actorRole || null,
-          studentName: data.studentName || "Unknown student",
-          studentProfileImage: studentsById.get(studentId)?.profileimage,
+          studentName,
+          studentProfileImage: student?.profileimage,
           prnNumber: data.prnNumber || null,
           action: data.action || "Student updated",
           details: data.details || "",
@@ -2366,6 +2416,22 @@ const Page = () => {
   // ══════════════════════════════════════════════════════════════════════════════
   // RENDER
   // ══════════════════════════════════════════════════════════════════════════════
+  if (authLoading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center text-sm text-gray-500">
+        Checking access…
+      </div>
+    );
+  }
+
+  if (!canViewStudentList) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center text-sm text-gray-600">
+        You don’t have permission to view student records.
+      </div>
+    );
+  }
+
   return (
     <div
       className="min-h-screen bg-[#f9f9f8]"
@@ -2904,8 +2970,15 @@ const Page = () => {
                                 <Image
                                   src={student.profileimage}
                                   alt={student.username}
-                                  width={50}
-                                  height={50}
+                                  width={48}
+                                  height={48}
+                                  loader={
+                                    isCloudinaryImage(student.profileimage)
+                                      ? cloudinaryAvatarLoader
+                                      : undefined
+                                  }
+                                  loading="lazy"
+                                  sizes="48px"
                                   className="w-full h-full object-cover rounded-full"
                                   onError={(e) => {
                                     const target = e.target as HTMLImageElement;

@@ -11,6 +11,7 @@ type Props = {
   marketingView: boolean;
   showContact: boolean;
   canAddTrialSlot: boolean;
+  density: "comfortable" | "compact";
   openTimelineId: string | null;
   onTimelineToggle: (id: string) => void;
   canDelete: boolean;
@@ -32,6 +33,7 @@ export function MobileList({
   trainerView,
   marketingView,
   canModify,
+  density,
   openTimelineId,
   onTimelineToggle,
   onStatusChange,
@@ -44,6 +46,7 @@ export function MobileList({
           key={registration.id}
           registration={registration}
           canModify={canModify}
+          density={density}
           openTimelineId={openTimelineId}
           onTimelineToggle={onTimelineToggle}
           trainerView={trainerView}

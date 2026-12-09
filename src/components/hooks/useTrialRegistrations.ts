@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
+  getCountFromServer,
+  limit,
   onSnapshot,
   orderBy,
   query,
+  startAfter,
+  where,
+  type Query,
   type QueryDocumentSnapshot,
   type DocumentData,
 } from "firebase/firestore";
@@ -42,6 +48,11 @@ let registrationFeedState: RegistrationFeedState = {
 };
 let stopRegistrationFeed: (() => void) | null = null;
 let registrationFeedStopTimer: ReturnType<typeof setTimeout> | null = null;
+let registrationCountCache: {
+  counts: { all: number; online: number; offline: number };
+  cachedAt: number;
+} | null = null;
+const REGISTRATION_COUNT_CACHE_TTL_MS = 15_000;
 
 function publishRegistrationFeed(state: RegistrationFeedState) {
   registrationFeedState = state;
@@ -97,6 +108,18 @@ function subscribeToRegistrationFeed(
       stopRegistrationFeed = null;
     }, LISTENER_IDLE_GRACE_MS);
   };
+}
+
+function stopIdleRegistrationFeed() {
+  if (registrationFeedSubscribers.size) return;
+
+  if (registrationFeedStopTimer) {
+    clearTimeout(registrationFeedStopTimer);
+    registrationFeedStopTimer = null;
+  }
+
+  stopRegistrationFeed?.();
+  stopRegistrationFeed = null;
 }
 
 async function getAuthToken(): Promise<string> {
@@ -199,7 +222,18 @@ function mapRegistration(
     locationName,
     preferredCenter,
     salesSelectedCenter,
-    status: (data.status as TrialStatus | undefined) ?? "booked",
+    // A submitted enquiry can exist before a trial slot is selected. Older
+    // records may store that state as "incomplete" (or omit status entirely);
+    // do not present those leads as booked.
+    status:
+      data.status === "show" ||
+      data.status === "no-show" ||
+      data.status === "reschedule" ||
+      data.status === "cancelled"
+        ? data.status
+        : data.trialDate && data.trialTime
+          ? "booked"
+          : "",
     remark: data.remark || "",
     counsellorRemark: data.counsellorRemark || "",
     leadTemp: (data.leadTemp as LeadTemp) || "",
@@ -243,24 +277,172 @@ function markDuplicateRegistrations(
 /**
  * Owns the Firestore round-trip for trial registrations.
  *
- * `onSnapshot` is the single source of truth: mutations only write to
- * Firestore, and the listener updates `registrations` (including
- * optimistic local-write events).
+ * The enquiry list uses a cursor-paged live query while browsing and expands
+ * to the shared full live feed for global filters, search, and analytics.
+ * Other consumers keep using the full feed by omitting pagination options.
  */
-export function useTrialRegistrations() {
+export function useTrialRegistrations(pagination?: {
+  page: number;
+  pageSize: number;
+}) {
+  const page = pagination?.page ?? 1;
+  const pageSize = pagination?.pageSize ?? 25;
   const [registrations, setRegistrations] = useState<TrialRegistration[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [totalCount, setTotalCount] = useState(0);
+  const [modeCounts, setModeCounts] = useState({ all: 0, online: 0, offline: 0 });
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [requireFullFeed, setRequireFullFeed] = useState(!pagination);
+  const pageCursors = useRef(new Map<number, QueryDocumentSnapshot<DocumentData>>());
+  const currentPageLastDocument = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const pageCursorsPageSize = useRef(pageSize);
+  const canUsePagedFeed =
+    Boolean(pagination) &&
+    !requireFullFeed;
+
+  useEffect(() => {
+    if (pageCursorsPageSize.current === pageSize) return;
+    pageCursors.current.clear();
+    currentPageLastDocument.current = null;
+    pageCursorsPageSize.current = pageSize;
+  }, [pageSize]);
 
   /* REAL-TIME REGISTRATIONS */
 
   useEffect(() => {
+    if (canUsePagedFeed) {
+      stopIdleRegistrationFeed();
+      setLoading(true);
+      setError("");
+
+      let cancelled = false;
+      let stop: (() => void) | null = null;
+      const now = Date.now();
+      let pageReady = false;
+      let countsReady = false;
+      const finishLoading = () => {
+        if (pageReady && countsReady) setLoading(false);
+      };
+      if (
+        registrationCountCache &&
+        now - registrationCountCache.cachedAt < REGISTRATION_COUNT_CACHE_TTL_MS
+      ) {
+        setTotalCount(registrationCountCache.counts.all);
+        setModeCounts(registrationCountCache.counts);
+        countsReady = true;
+      } else {
+        Promise.all([
+          getCountFromServer(
+            query(collection(db, COLLECTION), orderBy("createdAt", "desc")),
+          ),
+          getCountFromServer(
+            query(collection(db, COLLECTION), where("trialMode", "==", "online")),
+          ),
+          getCountFromServer(
+            query(collection(db, COLLECTION), where("trialMode", "==", "offline")),
+          ),
+        ])
+          .then(([allSnapshot, onlineSnapshot, offlineSnapshot]) => {
+            if (cancelled) return;
+            const counts = {
+              all: allSnapshot.data().count,
+              online: onlineSnapshot.data().count,
+              offline: offlineSnapshot.data().count,
+            };
+            registrationCountCache = { counts, cachedAt: Date.now() };
+            setTotalCount(counts.all);
+            setModeCounts(counts);
+            countsReady = true;
+            finishLoading();
+          })
+          .catch((err) => {
+            if (cancelled) return;
+            console.error("Error counting registrations:", err);
+            countsReady = true;
+            finishLoading();
+          });
+      }
+
+      const listenToPage = async () => {
+        let cursor = page === 1 ? null : pageCursors.current.get(page) || null;
+
+        // Deep links can start on a later page without an in-memory cursor.
+        // Walk only the preceding pages once to seed the cursor stack.
+        if (page > 1 && !cursor) {
+          let priorCursor: QueryDocumentSnapshot<DocumentData> | null = null;
+          for (let priorPage = 1; priorPage < page; priorPage += 1) {
+            const priorQuery: Query<DocumentData> = priorCursor
+              ? query(collection(db, COLLECTION), orderBy("createdAt", "desc"), startAfter(priorCursor), limit(pageSize))
+              : query(collection(db, COLLECTION), orderBy("createdAt", "desc"), limit(pageSize));
+            const priorSnapshot = await getDocs(priorQuery);
+            if (cancelled || priorSnapshot.empty) return;
+            priorCursor = priorSnapshot.docs[priorSnapshot.docs.length - 1];
+            pageCursors.current.set(priorPage + 1, priorCursor);
+            if (priorSnapshot.size < pageSize) break;
+          }
+          cursor = pageCursors.current.get(page) || null;
+        }
+
+        if (cancelled) return;
+        const pageQuery = cursor
+          ? query(collection(db, COLLECTION), orderBy("createdAt", "desc"), startAfter(cursor), limit(pageSize))
+          : query(collection(db, COLLECTION), orderBy("createdAt", "desc"), limit(pageSize));
+        stop = onSnapshot(
+          pageQuery,
+          (snapshot) => {
+            currentPageLastDocument.current = snapshot.docs[snapshot.docs.length - 1] || null;
+            setHasNextPage(snapshot.docs.length === pageSize);
+            if (currentPageLastDocument.current && snapshot.docs.length === pageSize) {
+              pageCursors.current.set(page + 1, currentPageLastDocument.current);
+            } else {
+              pageCursors.current.delete(page + 1);
+            }
+            setRegistrations(markDuplicateRegistrations(snapshot.docs.map(mapRegistration)));
+            setTotalCount((current) => current || snapshot.size);
+            pageReady = true;
+            finishLoading();
+          },
+          (err) => {
+            console.error("Error fetching registrations page:", err);
+            setError("Failed to load registrations.");
+            setLoading(false);
+          },
+        );
+      };
+
+      void listenToPage().catch((err) => {
+        if (cancelled) return;
+        console.error("Error preparing registrations page:", err);
+        setError("Failed to load registrations.");
+        setLoading(false);
+      });
+
+      return () => {
+        cancelled = true;
+        stop?.();
+      };
+    }
+
     return subscribeToRegistrationFeed((state) => {
       setRegistrations(state.registrations);
       setLoading(state.loading);
       setError(state.error);
+      setTotalCount(state.registrations.length);
+      setModeCounts({
+        all: state.registrations.length,
+        online: state.registrations.filter((registration) => registration.trialMode === "online").length,
+        offline: state.registrations.filter((registration) => registration.trialMode === "offline").length,
+      });
+      setHasNextPage(false);
     });
-  }, []);
+  }, [canUsePagedFeed, page, pageSize]);
+
+  const goToNextPage = useCallback(() => {
+    if (!currentPageLastDocument.current) return false;
+    pageCursors.current.set(page + 1, currentPageLastDocument.current);
+    return true;
+  }, [page]);
 
   /* PATCH HELPER — server write; listener updates state */
 
@@ -612,6 +794,12 @@ export function useTrialRegistrations() {
     registrations,
     loading,
     error,
+    totalCount,
+    modeCounts,
+    isPaged: canUsePagedFeed,
+    hasNextPage,
+    goToNextPage,
+    setRequireFullFeed,
     updateStatus,
     updateSalesSelectedCenter,
     rescheduleTrial,

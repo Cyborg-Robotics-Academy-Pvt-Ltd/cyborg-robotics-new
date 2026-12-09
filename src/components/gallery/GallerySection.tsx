@@ -34,6 +34,16 @@ interface Photo {
   height?: number;
 }
 
+const getGalleryThumbnailUrl = (url: string) => {
+  if (!url.includes("res.cloudinary.com") || !url.includes("/image/upload/")) {
+    return url;
+  }
+  return url.replace(
+    "/image/upload/",
+    "/image/upload/w_600,c_limit,q_auto,f_auto/",
+  );
+};
+
 // ─── Image Dimension Cache ────────────────────────────────────────────────────
 const imageDimensionCache = new Map<
   string,
@@ -201,12 +211,15 @@ const PhotoCard = React.memo(
       onClick={onClick}
     >
       <Image
-        src={photo.imageUrl || photo.src || ""}
+        src={getGalleryThumbnailUrl(photo.imageUrl || photo.src || "")}
         alt={photo.fileName || photo.alt || "Gallery image"}
         fill
+        unoptimized={(photo.imageUrl || photo.src || "").includes(
+          "res.cloudinary.com",
+        )}
         className="object-cover transition-transform duration-700 group-hover:scale-110"
         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-        loading={index < 8 ? "eager" : "lazy"}
+        loading="lazy"
         quality={75}
         placeholder="blur"
         blurDataURL="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect fill='%23f3f4f6' width='400' height='400'/%3E%3C/svg%3E"
@@ -256,7 +269,9 @@ const BehindSceneContent = () => {
         // Preload image dimensions
         const ratios: Record<string, string> = {};
         for (const photo of data) {
-          const src = photo.imageUrl || photo.src || "";
+          const src = getGalleryThumbnailUrl(
+            photo.imageUrl || photo.src || "",
+          );
           if (!src) continue;
 
           try {

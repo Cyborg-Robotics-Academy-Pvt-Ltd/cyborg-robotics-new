@@ -53,12 +53,12 @@ const Carousel = () => {
           muted
           playsInline
           preload={loadVideo ? "auto" : "none"}
-          poster="https://res.cloudinary.com/dz8enfjtx/video/upload/so_0/v1759653436/cyborg_1_nspmur.jpg"
+          poster="https://res.cloudinary.com/dz8enfjtx/video/upload/so_0,w_1280,q_auto:eco,f_auto/v1759653436/cyborg_1_nspmur.jpg"
           className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
         >
           {loadVideo && (
             <source
-              src="https://res.cloudinary.com/dz8enfjtx/video/upload/v1759653436/cyborg_1_nspmur.mp4"
+              src="https://res.cloudinary.com/dz8enfjtx/video/upload/w_1280,q_auto:eco/v1759653436/cyborg_1_nspmur.mp4"
               type="video/mp4"
             />
           )}

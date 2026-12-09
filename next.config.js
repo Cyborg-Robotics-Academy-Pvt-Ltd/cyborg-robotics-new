@@ -60,7 +60,7 @@ const nextConfig = {
     qualities: [10, 25, 50, 75, 80, 90, 100],
   },
   // Move serverComponentsExternalPackages from experimental to root level
-  serverExternalPackages: ["firebase-admin", "pdfkit"],
+  serverExternalPackages: ["firebase-admin", "pdfkit", "puppeteer"],
   experimental: {
     optimizePackageImports: [
       "lodash-es",

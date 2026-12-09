@@ -166,6 +166,7 @@ export type SortDir = "asc" | "desc";
 export type LocationFilter = "all" | "online" | "offline";
 export type CenterFilter =
   | "all"
+  | "unable-to-visit-hq"
   | "kalyani-nagar-pune"
   | "kharadi-pune"
   | "magarpatta-pune";

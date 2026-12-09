@@ -9,6 +9,7 @@ import React, {
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
 import { authReady, db } from "@/lib/firebase";
+import { clearServerAuthSession } from "@/lib/server-auth-session";
 import {
   collection,
   doc,
@@ -345,6 +346,7 @@ const UserProfile = () => {
       const auth = await authReady;
       if (!auth) throw new Error("Authentication is unavailable.");
       const { signOut } = await import("firebase/auth");
+      await clearServerAuthSession();
       await signOut(auth);
       router.push("/login");
     } catch (error) {

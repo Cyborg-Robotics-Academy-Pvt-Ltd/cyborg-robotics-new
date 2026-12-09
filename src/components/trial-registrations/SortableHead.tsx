@@ -13,6 +13,7 @@ type Props = {
   dir: SortDir;
   onClick: (field: SortField) => void;
   className?: string;
+  column: string;
 };
 
 export function SortableHead({
@@ -22,6 +23,7 @@ export function SortableHead({
   dir,
   onClick,
   className,
+  column,
 }: Props) {
   const isActive = active === field;
 
@@ -33,6 +35,7 @@ export function SortableHead({
 
   return (
     <TableHead
+      data-column={column}
       onClick={() => onClick(field)}
       className={cn(
         "cursor-pointer select-none text-stone-500 transition-colors hover:text-stone-900",

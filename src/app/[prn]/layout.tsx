@@ -1,49 +1,81 @@
-"use client";
 import React from "react";
-import DashboardLayout from "@/components/DashboardLayout";
-import { useAuth } from "@/lib/auth-context";
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import PrnDashboardLayout from "./PrnDashboardLayout";
+import { adminAuth, adminDb } from "@/lib/firebase-admin";
 
-export default function PrnLayout({ children }: { children: React.ReactNode }) {
-  const { user, userRole } = useAuth();
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
+const SESSION_COOKIE_NAME = "cyborg_session";
+
+export default async function StudentPrnLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ prn: string }>;
+}) {
+  const { prn } = await params;
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+  if (!sessionCookie) {
+    redirect(`/login?next=${encodeURIComponent(`/${prn}`)}`);
+  }
+
+  const [adminSnapshot, trainerSnapshot, studentSnapshot, email] = await (async () => {
+    try {
+      const { uid, email } = await adminAuth.verifySessionCookie(sessionCookie, true);
+      return await Promise.all([
+        adminDb.collection("admins").doc(uid).get(),
+        adminDb.collection("trainers").doc(uid).get(),
+        adminDb.collection("students").doc(uid).get(),
+        Promise.resolve(email),
+      ]);
+    } catch {
+      redirect(`/login?next=${encodeURIComponent(`/${prn}`)}`);
+    }
+  })();
+
+  const isStaff = adminSnapshot.exists || trainerSnapshot.exists;
+  const studentData = studentSnapshot.data();
+  const ownsStudentRecord =
+    studentSnapshot.exists &&
+    String(studentData?.PrnNumber || studentData?.prnNumber || "").toLowerCase() ===
+      prn.toLowerCase();
+  const staffData = adminSnapshot.exists
+    ? adminSnapshot.data()
+    : trainerSnapshot.data();
+  const activeStaff =
+    isStaff && staffData?.status !== "pending" && staffData?.status !== "inactive";
+  const activeStudent =
+    ownsStudentRecord &&
+    studentData?.status !== "pending" &&
+    studentData?.status !== "inactive";
+
+  if (!activeStaff && !activeStudent) {
+    if (studentSnapshot.exists) redirect("/student-dashboard");
+    notFound();
+  }
+
+  const role = adminSnapshot.exists
+    ? "admin"
+    : trainerSnapshot.exists
+      ? "trainer"
+      : "student";
+  const userData = activeStaff ? staffData : studentData;
   const name =
-    user?.displayName || (user?.email ? user.email.split("@")[0] : undefined);
-  const role = (userRole as "admin" | "trainer" | "student") || "student";
-
-  // Force "Student List" as active when on PRN routes
-  const linkOverrides = {
-    "Student List": {
-      activeWhen: (p: string) => {
-        const first = (p.split("/")[1] || "").trim();
-        if (!first) return false;
-        const knownRoots = new Set([
-          "admin-dashboard",
-          "trainer-dashboard",
-          "student-dashboard",
-          "blogs",
-          "classroom-courses",
-          "online-courses",
-          "create-user",
-          "login",
-          "about",
-          "contact-us",
-          "events",
-          "gallery",
-          "registration",
-          "privacy-policy",
-          "terms-conditions",
-          "media",
-          "student-list",
-          "api",
-        ]);
-        return !knownRoots.has(first);
-      },
-    },
-  } as const;
-
+    userData?.name || userData?.fullName || userData?.username || email?.split("@")[0];
   return (
-    <DashboardLayout role={role} name={name} linkOverrides={linkOverrides}>
+    <PrnDashboardLayout role={role} name={name}>
       {children}
-    </DashboardLayout>
+    </PrnDashboardLayout>
   );
 }

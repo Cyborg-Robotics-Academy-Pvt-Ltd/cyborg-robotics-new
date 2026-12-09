@@ -28,6 +28,7 @@ import {
   getProfileImageUrl,
 } from "@/lib/profile-image-url";
 import { auth, db } from "@/lib/firebase";
+import { clearServerAuthSession } from "@/lib/server-auth-session";
 import { enhancedCourseData } from "@/data/enhancedCourseData";
 
 type SearchSuggestion = {
@@ -341,6 +342,7 @@ export default function Header() {
         throw new Error("Firebase Auth is not initialized.");
       }
 
+      await clearServerAuthSession();
       await signOut(currentAuth);
       localStorage.removeItem("userRole");
       setShowProfileMenu(false);

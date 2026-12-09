@@ -11,8 +11,6 @@ import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { cachedFirestoreRead } from "@/lib/firestore-read-cache";
 import {
-  doc,
-  getDoc,
   collection,
   getDocs,
   type DocumentData,
@@ -32,9 +30,9 @@ import {
   User,
   Shield,
   Search,
-  BookOpen,
   TrendingUp,
   Users,
+  BarChart3,
   DollarSign,
   ArrowUpRight,
   ArrowDownRight,
@@ -49,6 +47,8 @@ import {
   ChevronLeft,
   ChevronRight,
   X,
+  Zap,
+  ClipboardPlus,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/lib/auth-context";
@@ -59,7 +59,11 @@ import {
   STATUS_OPTIONS,
 } from "@/app/enquire-form/constants";
 import { StudentTimelineStrip } from "@/components/trial-registrations/StudentTimelineStrip";
-import { leadOutcomeLabel, statusLabel } from "@/app/enquire-form/utils";
+import {
+  leadOutcomeLabel,
+  statusLabel,
+  statusStyle,
+} from "@/app/enquire-form/utils";
 import AuthLoadingSpinner from "@/components/AuthLoadingSpinner";
 import {
   XAxis,
@@ -104,6 +108,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import DashboardNotification from "@/components/admin/DashboardNotification";
+import AdminDashboardHeader, {
+  type DashboardTab,
+} from "@/components/admin/AdminDashboardHeader";
 import { DEFAULT_PROFILE_IMAGE } from "@/lib/profile-image-url";
 
 // Theme configurations
@@ -224,30 +231,6 @@ const formatCurrency = (value: number) =>
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(value);
-
-const getRelativeTime = (date: Date) => {
-  const minutesAgo = Math.ceil((Date.now() - date.getTime()) / (1000 * 60));
-  const hoursAgo = Math.floor(minutesAgo / 60);
-  const daysAgo = Math.floor(hoursAgo / 24);
-
-  if (daysAgo > 0) {
-    if (daysAgo === 1) return "1 day ago";
-    if (daysAgo < 30) return `${daysAgo} days ago`;
-    return date.toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
-
-  if (hoursAgo > 0) {
-    return `${hoursAgo} hr${hoursAgo !== 1 ? "s" : ""} ago`;
-  }
-
-  return `${minutesAgo} min${minutesAgo !== 1 ? "s" : ""} ago`;
-};
 
 const extractAmount = (value: unknown) => {
   if (typeof value === "number") return value;
@@ -639,19 +622,33 @@ const formatDateLabel = (value?: string | null) => {
   });
 };
 
+type CourseCategoryData = {
+  name: string;
+  fullName: string;
+  value: number;
+  color: string;
+};
+
+const getPredictionStudentName = (student: Record<string, unknown>) => {
+  const displayName = student.displayName;
+  return typeof displayName === "string" && displayName.trim()
+    ? displayName
+    : "Unnamed student";
+};
+
 const AdminDashboard = () => {
   const router = useRouter();
-  const { registrations: leadTimelineRecords, loading: loadingLeadTimeline } =
-    useTrialRegistrations();
+  const {
+    registrations: leadTimelineRecords,
+    loading: loadingLeadTimeline,
+    totalCount: leadTimelineTotalCount,
+    setRequireFullFeed: setLeadTimelineFullFeed,
+  } = useTrialRegistrations({ page: 1, pageSize: 25 });
   const [isLoading, setIsLoading] = useState(true);
+  const [activeDashboardTab, setActiveDashboardTab] =
+    useState<DashboardTab>("Overview");
   const [adminName, setAdminName] = useState("");
   const [currentTheme] = useState("light");
-  const [adminData, setAdminData] = useState<{
-    email?: string;
-    createdAt?: { toDate: () => Date };
-    name?: string;
-    username?: string;
-  } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshCooldownSeconds, setRefreshCooldownSeconds] = useState(0);
   const studentsSnapshotPromiseRef = useRef<
@@ -659,15 +656,16 @@ const AdminDashboard = () => {
   >(null);
   const { user, userRole, loading: authLoading } = useAuth();
 
+  useEffect(() => {
+    setLeadTimelineFullFeed(activeDashboardTab === "Leads");
+  }, [activeDashboardTab, setLeadTimelineFullFeed]);
+
   // State for current date and time
   const [currentDateTime, setCurrentDateTime] = useState(new Date());
   // State for user profile image
   const [profileImage, setProfileImage] = useState<string | null>(
     DEFAULT_PROFILE_IMAGE,
   );
-  // State for user profile data
-  const [userProfileData, setUserProfileData] = useState<any>(null);
-
   // State for overview card data
   const [overviewData, setOverviewData] = useState({
     totalUsers: 0,
@@ -707,11 +705,12 @@ const AdminDashboard = () => {
     "regular" | "not_regular"
   >("regular");
   const [registrationRecords, setRegistrationRecords] = useState<any[]>([]);
+  const [registrationRecordsLoaded, setRegistrationRecordsLoaded] =
+    useState(false);
+  const [loadingRegistrationRecords, setLoadingRegistrationRecords] =
+    useState(false);
+  const registrationRecordsPromiseRef = useRef<Promise<void> | null>(null);
   const [paymentRecords, setPaymentRecords] = useState<any[]>([]);
-
-  // State for recent activity data
-  const [recentActivities, setRecentActivities] = useState<any[]>([]);
-  const [loadingActivities, setLoadingActivities] = useState(true);
 
   // State for enrollment trends
   const [enrollmentTrendStudents, setEnrollmentTrendStudents] = useState<any[]>(
@@ -770,8 +769,76 @@ const AdminDashboard = () => {
     });
   }, [enrollmentTrendStudents, selectedNewEnrollmentYear]);
 
+  useEffect(() => {
+    if (
+      newEnrollmentYears.length > 0 &&
+      !newEnrollmentYears.includes(selectedNewEnrollmentYear)
+    ) {
+      setSelectedNewEnrollmentYear(newEnrollmentYears[0]);
+      setNewEnrollmentStudentPage(1);
+      return;
+    }
+
+    if (
+      newEnrollmentMonthTrends.length > 0 &&
+      !newEnrollmentMonthTrends.some(
+        (trend) => trend.month === selectedNewEnrollmentMonth,
+      )
+    ) {
+      setSelectedNewEnrollmentMonth(newEnrollmentMonthTrends[0].month);
+      setNewEnrollmentStudentPage(1);
+    }
+  }, [
+    newEnrollmentMonthTrends,
+    newEnrollmentYears,
+    selectedNewEnrollmentMonth,
+    selectedNewEnrollmentYear,
+  ]);
+  const overviewLeadTimelineRecords = useMemo(
+    () =>
+      [...leadTimelineRecords]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, 5),
+    [leadTimelineRecords],
+  );
+
   // State for course category data
-  const [courseCategoryData, setCourseCategoryData] = useState<any[]>([]);
+  const [courseCategoryData, setCourseCategoryData] = useState<
+    CourseCategoryData[]
+  >([]);
+  const overviewCourseCategoryData = useMemo(() => {
+    const rankedCourses = [...courseCategoryData]
+      .filter((course) => course.fullName.trim().toLowerCase() !== "other")
+      .sort((a, b) => b.value - a.value);
+    const topCourses = rankedCourses.slice(0, 5);
+    const otherCourseCount =
+      courseCategoryData
+        .filter((course) => course.fullName.trim().toLowerCase() === "other")
+        .reduce((total, course) => total + course.value, 0) +
+      rankedCourses
+        .slice(5)
+        .reduce((total, course) => total + course.value, 0);
+
+    return otherCourseCount > 0
+      ? [
+          ...topCourses,
+          {
+            name: "Other",
+            fullName: "Other",
+            value: otherCourseCount,
+            color: "#CBD5E1",
+          },
+        ]
+      : topCourses;
+  }, [courseCategoryData]);
+  const totalCourseEnrollments = courseCategoryData.reduce(
+    (total, course) => total + course.value,
+    0,
+  );
+  const maxCourseCategoryValue = Math.max(
+    ...overviewCourseCategoryData.map((course) => course.value),
+    0,
+  );
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const [isGlobalSearchFocused, setIsGlobalSearchFocused] = useState(false);
@@ -804,6 +871,42 @@ const AdminDashboard = () => {
     });
     setRevenuePopupOpen(true);
   }, []);
+  const loadRegistrationRecords = useCallback(
+    (force = false) => {
+      if (registrationRecordsPromiseRef.current) {
+        return registrationRecordsPromiseRef.current;
+      }
+      if (registrationRecordsLoaded && !force) return Promise.resolve();
+
+      setLoadingRegistrationRecords(true);
+      const request = cachedFirestoreRead(
+        "admin:registrations",
+        () => getDocs(collection(db, "registrations")),
+        { force },
+      )
+        .then((snapshot) => {
+          setRegistrationRecords(
+            snapshot.docs.map((registrationDoc) => ({
+              ...registrationDoc.data(),
+              id: registrationDoc.id,
+            })),
+          );
+          setRegistrationRecordsLoaded(true);
+        })
+        .catch((error) => {
+          console.error("Error loading enrollment registrations:", error);
+          throw error;
+        })
+        .finally(() => {
+          registrationRecordsPromiseRef.current = null;
+          setLoadingRegistrationRecords(false);
+        });
+
+      registrationRecordsPromiseRef.current = request;
+      return request;
+    },
+    [registrationRecordsLoaded],
+  );
 
   // Effect to trigger welcome notification once per session
   useEffect(() => {
@@ -830,8 +933,17 @@ const AdminDashboard = () => {
         periodEnd: String(payload.periodEnd),
       });
       setDrilldownOpen(true);
+      if (!registrationRecordsLoaded) {
+        void loadRegistrationRecords().catch(() => {
+          setNotification({
+            title: "Unable to load registration details",
+            message: "Please try again or refresh the dashboard.",
+            type: "warning",
+          });
+        });
+      }
     },
-    [],
+    [loadRegistrationRecords, registrationRecordsLoaded],
   );
 
   const enrollmentCenterOptions = useMemo(() => {
@@ -1013,8 +1125,6 @@ const AdminDashboard = () => {
     const now = new Date();
     const rangeMonths = getRangeMonths(enrollmentRangeFilter);
     const eligibleStudents = enrollmentTrendStudents.filter((student) => {
-      const createdDate = getStudentCreatedDate(student);
-      if (!createdDate) return false;
 
       if (
         enrollmentCenterFilter &&
@@ -1374,40 +1484,14 @@ const AdminDashboard = () => {
           return;
         }
 
-        // Set admin data for potential future use
-        setAdminData(adminData);
-
-        // Fetch user profile data from Firestore to get profile image
-        try {
-          const userDocRef = doc(db, "admins", user.uid);
-          const userDoc = await getDoc(userDocRef);
-
-          if (userDoc.exists()) {
-            const userData = userDoc.data();
-            setUserProfileData(userData);
-
-            // Set profile image from Firestore data
-            if (userData.profileimage) {
-              setProfileImage(userData.profileimage);
-            } else if (userData.imageUrls && userData.imageUrls[0]) {
-              setProfileImage(userData.imageUrls[0]);
-            } else if (userData.imageUrl) {
-              setProfileImage(userData.imageUrl);
-            } else if (user.photoURL) {
-              setProfileImage(user.photoURL);
-            } else {
-              setProfileImage(null);
-            }
-          }
-        } catch (profileError) {
-          console.error("Error fetching user profile data:", profileError);
-          // Fallback to auth photoURL
-          if (user.photoURL) {
-            setProfileImage(user.photoURL);
-          } else {
-            setProfileImage(null);
-          }
-        }
+        const profileImage =
+          adminData.profileimage ||
+          adminData.imageUrls?.[0] ||
+          adminData.imageUrl ||
+          user.photoURL;
+        setProfileImage(
+          typeof profileImage === "string" ? profileImage : null,
+        );
 
         // Determine admin name with fallback hierarchy
         let name = "Admin";
@@ -1456,8 +1540,9 @@ const AdminDashboard = () => {
   // Function to fetch overview data
   const getStudentsSnapshot = useCallback(() => {
     if (!studentsSnapshotPromiseRef.current) {
-      studentsSnapshotPromiseRef.current = getDocs(
-        collection(db, "students"),
+      studentsSnapshotPromiseRef.current = cachedFirestoreRead(
+        "admin:students",
+        () => getDocs(collection(db, "students")),
       ).catch((error) => {
         studentsSnapshotPromiseRef.current = null;
         throw error;
@@ -1488,24 +1573,18 @@ const AdminDashboard = () => {
           };
         }),
       );
-      const [trainersSnapshot, paymentsSnapshot, registrationsSnapshot] =
-        await Promise.all([
-          cachedFirestoreRead(
-            "admin:trainers",
-            () => getDocs(collection(db, "trainers")),
-            { force },
-          ),
-          cachedFirestoreRead(
-            "admin:payments",
-            () => getDocs(collection(db, "payments")),
-            { force },
-          ),
-          cachedFirestoreRead(
-            "admin:registrations",
-            () => getDocs(collection(db, "registrations")),
-            { force },
-          ),
-        ]);
+      const [trainersSnapshot, paymentsSnapshot] = await Promise.all([
+        cachedFirestoreRead(
+          "admin:trainers",
+          () => getDocs(collection(db, "trainers")),
+          { force },
+        ),
+        cachedFirestoreRead(
+          "admin:payments",
+          () => getDocs(collection(db, "payments")),
+          { force },
+        ),
+      ]);
 
       setTrainerSummaries(
         trainersSnapshot.docs.map((trainerDoc) => {
@@ -1645,13 +1724,6 @@ const AdminDashboard = () => {
           id: doc.id,
         })),
       );
-      setRegistrationRecords(
-        registrationsSnapshot.docs.map((doc) => ({
-          ...doc.data(),
-          id: doc.id,
-        })),
-      );
-
       const pendingPaymentsCount = paymentsSnapshot.docs.filter((doc) =>
         PENDING_PAYMENT_STATUSES.has(
           String(doc.data().status || "").toUpperCase(),
@@ -1737,252 +1809,9 @@ const AdminDashboard = () => {
         monthlyGrowth: 0,
       });
       setPaymentRecords([]);
-      setRegistrationRecords([]);
       setTrainerSummaries([]);
     } finally {
       setLoadingOverview(false);
-    }
-  }, [getStudentsSnapshot]);
-
-  // Function to fetch recent activities
-  const fetchRecentActivities = useCallback(async () => {
-    try {
-      setLoadingActivities(true);
-
-      const activities: any[] = [];
-      const now = new Date();
-
-      // Fetch recent student registrations
-      const studentsSnapshot = await getStudentsSnapshot();
-      const recentStudents = studentsSnapshot.docs
-        .filter((doc) => {
-          const data = doc.data();
-          const createdAt = data.createdAt;
-          if (!createdAt) return false;
-          const createdDate = createdAt.toDate
-            ? createdAt.toDate()
-            : new Date(createdAt);
-          // Last 7 days
-          const sevenDaysAgo = new Date(
-            now.getTime() - 7 * 24 * 60 * 60 * 1000,
-          );
-          return createdDate >= sevenDaysAgo;
-        })
-        .sort((a, b) => {
-          const dateA = a.data().createdAt?.toDate
-            ? a.data().createdAt.toDate()
-            : new Date(a.data().createdAt);
-          const dateB = b.data().createdAt?.toDate
-            ? b.data().createdAt.toDate()
-            : new Date(b.data().createdAt);
-          return dateB.getTime() - dateA.getTime();
-        })
-        .slice(0, 5);
-
-      recentStudents.forEach((doc) => {
-        const data = doc.data();
-        activities.push({
-          id: `student-${doc.id}`,
-          type: "registration",
-          name: "New Student Registration",
-          description: data.trainerName
-            ? `${data.fullName || data.username || "Student"} has been assigned to trainer ${data.trainerName}`
-            : `${data.fullName || data.username || "Student"} registered for courses`,
-          time: data.createdAt?.toDate
-            ? data.createdAt.toDate()
-            : new Date(data.createdAt),
-          icon: GraduationCap,
-          iconColor: "text-red-700",
-        });
-      });
-
-      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      const recentClassTasks = studentsSnapshot.docs
-        .flatMap((doc) => {
-          const data = doc.data();
-          const studentName =
-            data.fullName || data.username || data.studentName || "Student";
-          const tasks = Array.isArray(data.tasks) ? data.tasks : [];
-          const courses = Array.isArray(data.courses) ? data.courses : [];
-
-          return tasks
-            .map((task: any, taskIndex: number) => {
-              const taskDate = task.dateTime ? new Date(task.dateTime) : null;
-              if (!taskDate || Number.isNaN(taskDate.getTime())) return null;
-
-              const taskCourseIdentity = getCourseIdentity(task.course);
-              const matchingCourse = courses.find((course: any) => {
-                if (!course || typeof course !== "object") return false;
-                const courseIdentity = getCourseIdentity(
-                  course.name || course.courseName,
-                  course.level,
-                );
-                return (
-                  courseIdentity.name === taskCourseIdentity.name &&
-                  (!taskCourseIdentity.level ||
-                    !courseIdentity.level ||
-                    courseIdentity.level === taskCourseIdentity.level)
-                );
-              });
-              const levelValue =
-                matchingCourse?.level || taskCourseIdentity.level;
-              const levelLabels: Record<string, string> = {
-                "1": "Beginner",
-                "2": "Intermediate",
-                "3": "Advanced",
-                "4": "Expert",
-              };
-              const levelLabel = levelValue
-                ? `Level ${levelLabels[String(levelValue).toLowerCase()] || levelValue}`
-                : "";
-              const courseName =
-                matchingCourse?.name ||
-                matchingCourse?.courseName ||
-                taskCourseIdentity.name ||
-                "Course";
-
-              return {
-                id: `class-${doc.id}-${taskIndex}`,
-                studentName,
-                taskName: task.task || "Class task",
-                courseName,
-                courseLabel: [courseName, levelLabel].filter(Boolean).join(" · "),
-                status: String(task.status || "").trim(),
-                time: taskDate,
-              };
-            })
-            .filter(Boolean);
-        })
-        .filter((task: any) => task.time >= sevenDaysAgo)
-        .sort((a: any, b: any) => b.time.getTime() - a.time.getTime())
-        .slice(0, 5);
-
-      recentClassTasks.forEach((task: any) => {
-        const isComplete = task.status.toLowerCase() === "complete";
-        activities.push({
-          id: task.id,
-          type: "class_task",
-          name: isComplete ? "Class Completed" : "Class Updated",
-          description: `${task.studentName} ${isComplete ? "completed" : "updated"} ${task.courseName}: ${task.taskName}`,
-          classDateTime: task.time,
-          courseLabel: task.courseLabel,
-          time: task.time,
-          icon: CheckCircle2,
-          iconColor: isComplete ? "text-emerald-600" : "text-blue-600",
-        });
-      });
-
-      // Fetch recent successful payments
-      const paymentsSnapshot = await cachedFirestoreRead(
-        "admin:payments",
-        () => getDocs(collection(db, "payments")),
-      );
-      const recentPayments = paymentsSnapshot.docs
-        .filter((doc) => {
-          const data = doc.data();
-          const status = String(data.status || "").toUpperCase();
-          const paidAt = data.updatedAt || data.createdAt;
-          if (!paidAt || !SUCCESS_PAYMENT_STATUSES.has(status)) return false;
-
-          const paidDate = paidAt.toDate ? paidAt.toDate() : new Date(paidAt);
-          return paidDate >= sevenDaysAgo;
-        })
-        .sort((a, b) => {
-          const dataA = a.data();
-          const dataB = b.data();
-          const dateA = dataA.updatedAt?.toDate
-            ? dataA.updatedAt.toDate()
-            : dataA.createdAt?.toDate
-              ? dataA.createdAt.toDate()
-              : new Date(dataA.updatedAt || dataA.createdAt);
-          const dateB = dataB.updatedAt?.toDate
-            ? dataB.updatedAt.toDate()
-            : dataB.createdAt?.toDate
-              ? dataB.createdAt.toDate()
-              : new Date(dataB.updatedAt || dataB.createdAt);
-          return dateB.getTime() - dateA.getTime();
-        })
-        .slice(0, 5);
-
-      recentPayments.forEach((doc) => {
-        const data = doc.data();
-        const paidAt = data.updatedAt || data.createdAt;
-        const payerName =
-          data.studentName ||
-          data.registrationDraft?.studentName ||
-          data.workshopRegistrationDraft?.childName ||
-          data.competitionRegistrationDraft?.fullName ||
-          "Student";
-        const courseName =
-          data.courseName ||
-          data.course?.name ||
-          data.workshop?.name ||
-          data.competition?.name ||
-          "program";
-
-        activities.push({
-          id: `payment-${doc.id}`,
-          type: "payment",
-          name: "Payment Received",
-          description: `${payerName} paid ${formatCurrency(Number(data.amount) || 0)} for ${courseName}`,
-          time: paidAt?.toDate ? paidAt.toDate() : new Date(paidAt),
-          icon: CreditCard,
-          iconColor: "text-emerald-600",
-        });
-      });
-
-      // Fetch recent trainer additions
-      const trainersSnapshot = await cachedFirestoreRead(
-        "admin:trainers",
-        () => getDocs(collection(db, "trainers")),
-      );
-      const recentTrainers = trainersSnapshot.docs
-        .filter((doc) => {
-          const data = doc.data();
-          const createdAt = data.createdAt;
-          if (!createdAt) return false;
-          const createdDate = createdAt.toDate
-            ? createdAt.toDate()
-            : new Date(createdAt);
-          return createdDate >= sevenDaysAgo;
-        })
-        .sort((a, b) => {
-          const dateA = a.data().createdAt?.toDate
-            ? a.data().createdAt.toDate()
-            : new Date(a.data().createdAt);
-          const dateB = b.data().createdAt?.toDate
-            ? b.data().createdAt.toDate()
-            : new Date(b.data().createdAt);
-          return dateB.getTime() - dateA.getTime();
-        })
-        .slice(0, 3);
-
-      recentTrainers.forEach((doc) => {
-        const data = doc.data();
-        activities.push({
-          id: `trainer-${doc.id}`,
-          type: "trainer_added",
-          name: "Instructor Added",
-          description: `${data.name || data.username || data.email} joined as instructor`,
-          time: data.createdAt?.toDate
-            ? data.createdAt.toDate()
-            : new Date(data.createdAt),
-          icon: UserCog,
-          iconColor: "text-purple-600",
-        });
-      });
-
-      // Sort all activities by time and take top 8
-      const sortedActivities = activities
-        .sort((a, b) => b.time.getTime() - a.time.getTime())
-        .slice(0, 8);
-
-      setRecentActivities(sortedActivities);
-    } catch (error) {
-      console.error("Error fetching recent activities:", error);
-      setRecentActivities([]);
-    } finally {
-      setLoadingActivities(false);
     }
   }, [getStudentsSnapshot]);
 
@@ -1999,7 +1828,6 @@ const AdminDashboard = () => {
       }));
       setEnrollmentTrendStudents(students);
 
-      // Group the current calendar year by month, January through December.
       const trends: any[] = [];
       const now = new Date();
 
@@ -2021,16 +1849,13 @@ const AdminDashboard = () => {
           return createdDate && createdDate >= monthStart && createdDate <= monthEnd;
         }).length;
 
-        // Get courses count for this period (simplified - you might want to track this separately)
-        const courses = Math.max(10, Math.floor(enrollments * 0.3)); // Rough estimation
-
         trends.push({
           month: date.toLocaleDateString("en-US", {
             year: "numeric",
             month: "short",
           }),
-          enrollments: enrollments,
-          courses: courses,
+          enrollments,
+          courses: Math.max(10, Math.floor(enrollments * 0.3)),
           periodStart: monthStart.toISOString(),
           periodEnd: monthEnd.toISOString(),
         });
@@ -2039,6 +1864,7 @@ const AdminDashboard = () => {
       setEnrollmentTrends(trends);
     } catch (error) {
       console.error("Error fetching enrollment trends:", error);
+      setEnrollmentTrendStudents([]);
       setEnrollmentTrends([]);
     } finally {
       setLoadingTrends(false);
@@ -2178,7 +2004,6 @@ const AdminDashboard = () => {
   useEffect(() => {
     if (!authLoading && !isLoading) {
       fetchOverviewData();
-      fetchRecentActivities();
       fetchEnrollmentTrends();
       fetchCourseCategories();
     }
@@ -2186,7 +2011,6 @@ const AdminDashboard = () => {
     authLoading,
     isLoading,
     fetchOverviewData,
-    fetchRecentActivities,
     fetchEnrollmentTrends,
     fetchCourseCategories,
   ]);
@@ -2437,38 +2261,82 @@ const AdminDashboard = () => {
       predictionWeekday,
     ],
   );
+  const saturdayAttendancePatterns = useMemo(
+    () =>
+      dayPredictionStudents
+        .flatMap((student) => {
+          const recentClassDates = getStudentCompletedClassDates(
+            student,
+            currentDateTime,
+          );
+          if (!recentClassDates?.length) return [];
 
-  const quickLinks = [
+          const matchingDayCount = recentClassDates.filter(
+            (date) => date.getDay() === 6,
+          ).length;
+
+          return [
+            {
+              student,
+              recentClassDates,
+              matchingDayCount,
+              isEligible:
+                getStudentWeekdayPattern(student, 6, currentDateTime) !== null,
+            },
+          ];
+        })
+        .sort(
+          (a, b) =>
+            b.matchingDayCount - a.matchingDayCount ||
+            b.recentClassDates.length - a.recentClassDates.length,
+        ),
+    [currentDateTime, dayPredictionStudents],
+  );
+  const saturdayEligibleStudentCount = saturdayAttendancePatterns.filter(
+    (pattern) => pattern.isEligible,
+  ).length;
+  const topSaturdayAttendancePattern =
+    saturdayAttendancePatterns.find((pattern) => pattern.isEligible) ??
+    saturdayAttendancePatterns[0] ??
+    null;
+
+  const primaryQuickActions = [
     {
-      title: "Student Record",
-      href: "/student-list",
+      title: "Register Student",
+      href: "/admin-dashboard/registrations",
+      icon: UserRoundPlus,
+      primary: true,
     },
     {
       title: "Access Control",
       href: "/admin-dashboard/access-control",
+      icon: Shield,
+      primary: false,
+    },
+    {
+      title: "Student Record",
+      href: "/student-list",
+      icon: GraduationCap,
+      primary: false,
+    },
+  ];
+  const moreQuickActions = [
+    {
+      title: "Assign Trainers",
+      href: "/admin-dashboard/assign-trainer",
+      icon: Users,
     },
     {
       title: "Create Multiple Accounts",
       href: "/admin-dashboard/create-user",
-    },
-    {
-      title: "Assign Trainers",
-      href: "/admin-dashboard/assign-trainer",
+      icon: UserRoundPlus,
     },
     {
       title: "Trainer Student Records",
       href: "/admin-dashboard/trainer-students",
-    },
-    {
-      title: "New Registration",
-      href: "/registration",
-    },
-    {
-      title: " Register Student",
-      href: "/admin-dashboard/registrations",
+      icon: UserCog,
     },
   ];
-
   const theme = themes[currentTheme];
 
   if (authLoading || isLoading) {
@@ -2490,22 +2358,19 @@ const AdminDashboard = () => {
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="mb-8"
           >
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h1 className="text-3xl font-bold tracking-tight text-gray-900">
-                  Admin Dashboard
-                </h1>
-                <p className="text-muted-foreground mt-1">
-                  Welcome back, {adminName}! Here's what's happening today.
-                </p>
-              </div>
-              <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center">
-                <div className="relative w-full md:w-[320px]">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <AdminDashboardHeader
+              adminName={adminName}
+              currentDateTime={currentDateTime}
+              profileImage={profileImage}
+              activeTab={activeDashboardTab}
+              onTabChange={setActiveDashboardTab}
+              searchControl={
+                <>
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <Input
                     ref={globalSearchInputRef}
                     value={globalSearchQuery}
-                    onChange={(e) => setGlobalSearchQuery(e.target.value)}
+                    onChange={(event) => setGlobalSearchQuery(event.target.value)}
                     onFocus={() => setIsGlobalSearchFocused(true)}
                     onBlur={() => {
                       window.setTimeout(
@@ -2513,24 +2378,25 @@ const AdminDashboard = () => {
                         120,
                       );
                     }}
-                    placeholder="Search students, courses, trainers..."
-                    className="h-10 rounded-full border-red-100 bg-white/85 pl-10 pr-28 shadow-sm placeholder:text-gray-400 focus-visible:ring-red-100"
+                    placeholder="Search students, courses..."
+                    className="h-11 w-full rounded-xl border-slate-200 bg-white pl-10 pr-32 shadow-sm placeholder:text-slate-400 focus-visible:ring-[#8F2028]"
                     aria-label="Global search"
+                    aria-keyshortcuts="Control+K Meta+K"
                   />
-                  <div className="pointer-events-none absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5 text-gray-400">
-                    <div className="hidden items-center gap-1 rounded-full border border-red-100 bg-white/90 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-gray-500 shadow-sm sm:flex">
-                      <span>Ctrl + K</span>
-                    </div>
+                  <div className="pointer-events-none absolute right-3 top-1/2 flex h-11 -translate-y-1/2 items-center text-slate-500">
+                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide">
+                      Ctrl + K
+                    </span>
                   </div>
                   {globalSearchQuery ? (
                     <button
                       type="button"
-                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseDown={(event) => event.preventDefault()}
                       onClick={() => {
                         setGlobalSearchQuery("");
                         setIsGlobalSearchFocused(false);
                       }}
-                      className="absolute right-24 top-1/2 -translate-y-1/2 text-gray-400 transition hover:text-gray-600 sm:right-[7.5rem]"
+                      className="absolute right-[6.25rem] top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F2028]"
                       aria-label="Clear search"
                     >
                       <X className="h-4 w-4" />
@@ -2538,23 +2404,25 @@ const AdminDashboard = () => {
                   ) : null}
 
                   {isGlobalSearchFocused && deferredGlobalSearchQuery.trim() ? (
-                    <div className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-30 overflow-hidden rounded-3xl border border-red-100 bg-white/95 shadow-xl backdrop-blur-sm">
+                    <div className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-30 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
                       {hasGlobalSearchResults ? (
                         <div className="p-2">
                           {globalSearchResults.students.length > 0 ? (
                             <div className="mb-2">
-                              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-500">
+                              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
                                 Students
                               </p>
                               {globalSearchResults.students.map((student) => (
                                 <button
                                   key={student.id}
                                   type="button"
-                                  onMouseDown={(e) => e.preventDefault()}
+                                  onMouseDown={(event) =>
+                                    event.preventDefault()
+                                  }
                                   onClick={() =>
                                     handleStudentSearchSelect(student.href)
                                   }
-                                  className="flex w-full items-start justify-between rounded-2xl px-3 py-2 text-left transition hover:bg-red-50"
+                                  className="flex min-h-11 w-full items-start justify-between rounded-lg px-3 py-2 text-left transition hover:bg-red-50"
                                 >
                                   <div>
                                     <p className="text-sm font-medium text-gray-900">
@@ -2574,18 +2442,20 @@ const AdminDashboard = () => {
 
                           {globalSearchResults.courses.length > 0 ? (
                             <div>
-                              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-500">
+                              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
                                 Courses
                               </p>
                               {globalSearchResults.courses.map((course) => (
                                 <button
                                   key={course.id}
                                   type="button"
-                                  onMouseDown={(e) => e.preventDefault()}
+                                  onMouseDown={(event) =>
+                                    event.preventDefault()
+                                  }
                                   onClick={() =>
                                     handleCourseSearchSelect(course.label)
                                   }
-                                  className="flex w-full items-start justify-between rounded-2xl px-3 py-2 text-left transition hover:bg-red-50"
+                                  className="flex min-h-11 w-full items-start justify-between rounded-lg px-3 py-2 text-left transition hover:bg-red-50"
                                 >
                                   <div>
                                     <p className="text-sm font-medium text-gray-900">
@@ -2610,11 +2480,17 @@ const AdminDashboard = () => {
                       )}
                     </div>
                   ) : null}
-                </div>
+                </>
+              }
+              exportAction={
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button size="sm" className="hidden sm:flex">
-                      <Download className="mr-2 h-4 w-4" /> Export Data
+                    <Button
+                      size="sm"
+                      className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-slate-700 shadow-sm hover:bg-slate-50"
+                    >
+                      <Download className="mr-2 h-4 w-4" />
+                      Export
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -2631,20 +2507,40 @@ const AdminDashboard = () => {
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+              }
+              refreshAction={
                 <Button
                   size="sm"
+                  className="h-11 rounded-xl bg-[#8F2028] px-3 text-white hover:bg-[#741a21]"
                   onClick={async () => {
                     if (isRefreshing || refreshCooldownSeconds > 0) return;
                     setIsRefreshing(true);
                     setRefreshCooldownSeconds(30);
-                    studentsSnapshotPromiseRef.current = null;
                     try {
+                      studentsSnapshotPromiseRef.current = cachedFirestoreRead(
+                        "admin:students",
+                        () => getDocs(collection(db, "students")),
+                        { force: true },
+                      ).catch((error) => {
+                        studentsSnapshotPromiseRef.current = null;
+                        throw error;
+                      });
                       await Promise.all([
                         fetchOverviewData(true),
-                        fetchRecentActivities(),
                         fetchEnrollmentTrends(),
                         fetchCourseCategories(),
+                        ...(registrationRecordsLoaded
+                          ? [loadRegistrationRecords(true)]
+                          : []),
                       ]);
+                    } catch (error) {
+                      console.error("Error refreshing dashboard:", error);
+                      setNotification({
+                        title: "Dashboard refresh failed",
+                        message:
+                          "Some details could not be refreshed. Please try again.",
+                        type: "warning",
+                      });
                     } finally {
                       setIsRefreshing(false);
                     }
@@ -2665,84 +2561,116 @@ const AdminDashboard = () => {
                       : "Refresh"}
                   </span>
                 </Button>
-              </div>
-            </div>
+              }
+            />
 
-            {/* Profile Section */}
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ delay: 0.1, duration: 0.2 }}
-              className="mt-6"
-            >
-              <div
-                className={`inline-flex items-center gap-3 px-4 py-2 rounded-full ${theme.cardBg} backdrop-blur-sm ${theme.cardBorder} ${theme.shadow}`}
+            {activeDashboardTab === "Overview" && (
+              <section
+                aria-labelledby="quick-actions-title"
+                className="mt-5 rounded-xl border border-rose-100 bg-[#FFF1F2] p-4 shadow-sm sm:p-5"
               >
-                <Link href="/user-profile">
-                  <div className="cursor-pointer group">
-                    {profileImage ? (
-                      <div className="relative w-8 h-8 rounded-full border border-white shadow-sm overflow-hidden group-hover:shadow-md transition-shadow duration-200">
-                        <Image
-                          src={profileImage}
-                          alt="Profile"
-                          fill
-                          className="object-cover rounded-full"
-                          unoptimized
-                        />
-                      </div>
-                    ) : (
-                      <Image
-                        src={DEFAULT_PROFILE_IMAGE}
-                        alt="Default profile"
-                        width={32}
-                        height={32}
-                        className="h-8 w-8 rounded-full object-cover"
-                        unoptimized
-                      />
-                    )}
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#8F2028] shadow-sm">
+                      <Zap aria-hidden="true" className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2
+                        id="quick-actions-title"
+                        className="font-semibold text-[#172033]"
+                      >
+                        Quick Actions
+                      </h2>
+                      <p className="text-sm text-slate-600">
+                        Get things done faster
+                      </p>
+                    </div>
                   </div>
-                </Link>
-                <span className={`text-sm font-medium ${theme.textSecondary}`}>
-                  Welcome, <span className="font-bold">{adminName}</span>
-                </span>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-gray-500">
-                <span className="rounded-full border border-red-100 bg-white/80 px-3 py-1.5 shadow-sm">
-                  {currentDateTime.toLocaleDateString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                </span>
-                <span className="rounded-full border border-red-100 bg-white/80 px-3 py-1.5 shadow-sm">
-                  {currentDateTime.toLocaleTimeString("en-IN", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </div>
-            </motion.div>
 
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
-                Quick Links
-              </span>
-              {quickLinks.map((link) => (
-                <Link key={link.title} href={link.href}>
-                  <motion.button
-                    whileHover={{ scale: 1.05, y: -2 }}
-                    whileTap={{ scale: 0.95 }}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#991b1b] to-[#7f1d1d] px-5 py-2.5 text-sm font-medium text-white shadow-lg transition-all duration-300 hover:from-red-700 hover:to-red-800 hover:shadow-xl"
-                  >
-                    <span>{link.title}</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </motion.button>
-                </Link>
-              ))}
-            </div>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+                    {primaryQuickActions.map((action) => {
+                      const Icon = action.icon;
+
+                      return (
+                        <Link
+                          key={action.title}
+                          href={action.href}
+                          className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F2028] focus-visible:ring-offset-2 ${
+                            action.primary
+                              ? "border-[#8F2028] bg-[#8F2028] text-white shadow-sm hover:bg-[#741a21]"
+                              : "border-rose-200 bg-white text-[#8F2028] hover:border-[#8F2028] hover:bg-rose-50"
+                          }`}
+                        >
+                          <Icon aria-hidden="true" className="h-4 w-4" />
+                          {action.title}
+                          <ArrowRight
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5"
+                          />
+                        </Link>
+                      );
+                    })}
+
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 text-sm font-semibold text-[#172033] transition-colors motion-reduce:transition-none hover:border-rose-300 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F2028] focus-visible:ring-offset-2"
+                        >
+                          More
+                          <ChevronDown
+                            aria-hidden="true"
+                            className="h-4 w-4 text-slate-500"
+                          />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        className="w-60 rounded-xl border-slate-200 bg-white p-2 text-slate-800 shadow-lg motion-reduce:animate-none motion-reduce:transition-none"
+                      >
+                        <DropdownMenuLabel className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          More actions
+                        </DropdownMenuLabel>
+                        <DropdownMenuSeparator className="bg-slate-100" />
+                        {moreQuickActions.map((action) => {
+                          const Icon = action.icon;
+
+                          return (
+                            <DropdownMenuItem key={action.title} asChild>
+                              <Link
+                                href={action.href}
+                                prefetch={
+                                  action.href === "/admin-dashboard/assign-trainer"
+                                    ? false
+                                    : undefined
+                                }
+                                className="min-h-11 cursor-pointer gap-2 rounded-lg px-3 text-sm text-slate-700 focus:bg-rose-50 focus:text-[#8F2028]"
+                              >
+                                <Icon
+                                  aria-hidden="true"
+                                  className="h-4 w-4"
+                                />
+                                {action.title}
+                              </Link>
+                            </DropdownMenuItem>
+                          );
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </div>
+              </section>
+            )}
           </motion.div>
 
-          <section className="mb-8" aria-labelledby="trainer-overview-title">
+          <div
+            id="admin-dashboard-tab-panel"
+            role="tabpanel"
+            aria-labelledby={`dashboard-tab-${activeDashboardTab.toLowerCase()}`}
+            tabIndex={0}
+          >
+          {activeDashboardTab === "Overview" && (
+            <section className="mb-8" aria-labelledby="trainer-overview-title">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -2917,27 +2845,32 @@ const AdminDashboard = () => {
                 No trainers to display yet.
               </div>
             )}
-          </section>
- 
+            </section>
+          )}
 
           {/* Quick Stats Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
-            {overviewCards.map((card) => (
-              <StatCard
-                key={card.title}
-                title={card.title}
-                value={card.value}
-                change={card.change}
-                icon={<card.icon className={`h-4 w-4 ${card.textColor}`} />}
-                trend={card.trend}
-                helper={card.helper}
-                emphasis={card.emphasis}
-              />
-            ))}
-          </div>
+          {activeDashboardTab === "Overview" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
+              {overviewCards.map((card) => (
+                <StatCard
+                  key={card.title}
+                  title={card.title}
+                  value={card.value}
+                  change={card.change}
+                  icon={<card.icon className={`h-4 w-4 ${card.textColor}`} />}
+                  trend={card.trend}
+                  helper={card.helper}
+                  emphasis={card.emphasis}
+                />
+              ))}
+            </div>
+          )}
 
-          <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 mb-8">
-            <Card className="xl:col-span-1 border-0 bg-gradient-to-br from-[#6B1516] via-[#8B1A1B] to-[#AB2F30] text-white shadow-xl shadow-red-900/20">
+          {(activeDashboardTab === "Overview" ||
+            activeDashboardTab === "Enrollments") && (
+            <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 mb-8">
+            {activeDashboardTab === "Overview" && (
+              <Card className="xl:col-span-1 border-0 bg-gradient-to-br from-[#6B1516] via-[#8B1A1B] to-[#AB2F30] text-white shadow-xl shadow-red-900/20">
               <CardHeader className="pb-4">
                 <CardTitle className="flex items-center gap-2 text-xl text-white">
                   <Sparkles className="h-5 w-5 " />
@@ -2974,12 +2907,13 @@ const AdminDashboard = () => {
                   </Link>
                 ))}
               </CardContent>
-            </Card>
+              </Card>
+            )}
 
             {/* Main Enrollment Chart */}
             <Card
               id="enrollment-overview"
-              className="xl:col-span-2 bg-white/50 backdrop-blur-sm shadow-lg"
+              className="xl:col-span-3 bg-white/50 backdrop-blur-sm shadow-lg"
             >
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <div className="space-y-1">
@@ -3340,7 +3274,8 @@ const AdminDashboard = () => {
             </Card>
 
             {/* Students by Course */}
-            <Card className="bg-white/50 backdrop-blur-sm shadow-lg xl:h-[780px] xl:flex xl:flex-col">
+            {activeDashboardTab === "Enrollments" && (
+              <Card className="bg-white/50 backdrop-blur-sm shadow-lg xl:h-[780px] xl:flex xl:flex-col">
               <CardHeader>
                 <CardTitle>Students by Course</CardTitle>
                 <CardDescription>
@@ -3481,13 +3416,21 @@ const AdminDashboard = () => {
                   </>
                 )}
               </CardContent>
-            </Card>
+              </Card>
+            )}
           </div>
-           <AdminLeadTimelineSection
-            registrations={leadTimelineRecords}
-            loading={loadingLeadTimeline}
-          />
-          <section aria-labelledby="admin-day-prediction-title" className="mb-8">
+          )}
+          {activeDashboardTab === "Leads" && (
+            <AdminLeadTimelineSection
+              registrations={leadTimelineRecords}
+              loading={loadingLeadTimeline}
+            />
+          )}
+          {activeDashboardTab === "Attendance" && (
+            <section
+              aria-labelledby="admin-day-prediction-title"
+              className="mb-8"
+            >
             <Card className="border border-red-100 bg-white/85 shadow-lg">
               <CardHeader className="pb-3">
                 <div className="flex items-start gap-3">
@@ -3845,12 +3788,14 @@ const AdminDashboard = () => {
 
               </CardContent>
             </Card>
-          </section>
+            </section>
+          )}
 
         
 
           {/* Newly Enrolled Students by Month */}
-          <Card className="mb-8 bg-white/50 backdrop-blur-sm shadow-lg">
+          {activeDashboardTab === "Enrollments" && (
+            <Card className="mb-8 bg-white/50 backdrop-blur-sm shadow-lg">
             <CardHeader>
               <CardTitle>Newly Enrolled Students</CardTitle>
               <CardDescription>
@@ -4073,72 +4018,413 @@ const AdminDashboard = () => {
                 </div>
               )}
             </CardContent>
-          </Card>
-
-          <div className="grid grid-cols-1 gap-6">
-            {/* Recent Actions */}
-            <Card className="bg-white/50 backdrop-blur-sm shadow-lg">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div className="space-y-1">
-                  <CardTitle>Activity Feed</CardTitle>
-                  <CardDescription>
-                    Live registration and team updates from the last 7 days
-                  </CardDescription>
-                </div>
-                <Link href="/admin-dashboard/new-accounts">
-                  <Button variant="ghost" size="sm">
-                    Review queue
-                  </Button>
-                </Link>
-              </CardHeader>
-              <CardContent>
-                {loadingActivities ? (
-                  <div className="flex h-48 items-center justify-center">
-                    <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-red-700" />
-                  </div>
-                ) : recentActivities.length > 0 ? (
-                  <div className="max-h-[420px] space-y-6 overflow-y-auto pr-2">
-                    {recentActivities.map((activity) => (
-                      <ActionItem
-                        key={activity.id}
-                        name={activity.name}
-                        description={activity.description}
-                        time={getRelativeTime(activity.time)}
-                        classDateTime={activity.classDateTime}
-                        courseLabel={activity.courseLabel}
-                        icon={
-                          <activity.icon
-                            className={`h-4 w-4 ${activity.iconColor}`}
-                          />
-                        }
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="py-8 text-center text-muted-foreground">
-                    <Activity className="mx-auto mb-3 h-12 w-12 opacity-50" />
-                    <p>No recent activity</p>
-                    <p className="text-sm">Check back later for updates</p>
-                  </div>
-                )}
-              </CardContent>
             </Card>
-          </div>
+          )}
+
+          {activeDashboardTab === "Overview" && (
+            <section aria-label="Overview summary widgets" className="mt-8">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <Card className="min-w-0 border border-slate-200 bg-white shadow-sm md:order-1 xl:order-1 xl:min-h-[266px]">
+                  <CardHeader className="flex-row items-start gap-2 space-y-0 px-3 pb-2 pt-3">
+                    <BarChart3
+                      aria-hidden="true"
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#8F2028]"
+                    />
+                    <div className="min-w-0">
+                      <CardTitle
+                        id="overview-course-summary-title"
+                        className="text-base font-semibold leading-5"
+                      >
+                        Students by Course
+                      </CardTitle>
+                      <CardDescription className="mt-1 text-xs">
+                        Top 5 courses
+                      </CardDescription>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="px-3 pb-3 pt-0">
+                    {loadingCategories ? (
+                      <p
+                        role="status"
+                        className="py-5 text-center text-sm text-slate-500"
+                      >
+                        Loading course data...
+                      </p>
+                    ) : overviewCourseCategoryData.length > 0 ? (
+                      <ul className="space-y-2">
+                        {overviewCourseCategoryData.map((course) => {
+                          const percentage =
+                            totalCourseEnrollments > 0
+                              ? Math.round(
+                                  (course.value / totalCourseEnrollments) *
+                                    100,
+                                )
+                              : 0;
+
+                          return (
+                            <li key={course.fullName} className="min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className="min-w-0 truncate text-xs font-medium text-slate-700"
+                                  title={course.fullName}
+                                >
+                                  {course.fullName}
+                                </span>
+                                <span className="shrink-0 text-xs tabular-nums text-slate-600">
+                                  <span className="font-semibold text-slate-900">
+                                    {course.value}
+                                  </span>{" "}
+                                  ({percentage}%)
+                                </span>
+                              </div>
+                              <div
+                                className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"
+                                aria-hidden="true"
+                              >
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${
+                                      maxCourseCategoryValue > 0
+                                        ? (course.value /
+                                            maxCourseCategoryValue) *
+                                          100
+                                        : 0
+                                    }%`,
+                                    backgroundColor:
+                                      course.fullName === "Other"
+                                        ? "#CBD5E1"
+                                        : "#8F2028",
+                                  }}
+                                />
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <p className="py-5 text-center text-sm text-slate-500">
+                        No course enrollment data yet.
+                      </p>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mt-2 min-h-9 justify-between px-2 text-xs text-[#8F2028] hover:bg-rose-50 hover:text-[#741a21]"
+                      onClick={() => setActiveDashboardTab("Enrollments")}
+                    >
+                      View all courses
+                      <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                <Card className="min-w-0 border border-slate-200 bg-white shadow-sm md:col-span-2 md:order-3 xl:order-2 xl:min-h-[266px]">
+                  <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 px-3 pb-2 pt-3">
+                    <div className="min-w-0">
+                      <CardTitle
+                        id="overview-lead-timeline-title"
+                        className="text-base font-semibold leading-5"
+                      >
+                        Lead Timelines
+                      </CardTitle>
+                      <CardDescription className="mt-1 text-xs">
+                        Recent leads and their status
+                      </CardDescription>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-[#8F2028]">
+                        {loadingLeadTimeline
+                          ? "—"
+                          : `${leadTimelineTotalCount} leads`}
+                      </span>
+                      <Users
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0 text-[#8F2028]"
+                      />
+                    </div>
+                  </CardHeader>
+                  <CardContent className="px-3 pb-3 pt-0">
+                    {loadingLeadTimeline ? (
+                      <p
+                        role="status"
+                        className="py-5 text-center text-sm text-slate-500"
+                      >
+                        Loading lead timelines...
+                      </p>
+                    ) : overviewLeadTimelineRecords.length > 0 ? (
+                      <div className="sm:overflow-x-auto">
+                        <table className="w-full table-fixed text-left text-xs sm:min-w-[560px]">
+                          <thead className="hidden sm:table-header-group">
+                            <tr className="border-b border-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                              <th className="w-[28%] px-1.5 py-2 font-semibold">
+                                Student
+                              </th>
+                              <th className="w-[20%] px-1.5 py-2 font-semibold">
+                                Contact
+                              </th>
+                              <th className="w-[19%] px-1.5 py-2 font-semibold">
+                                Course
+                              </th>
+                              <th className="w-[17%] px-1.5 py-2 font-semibold">
+                                Status
+                              </th>
+                              <th className="w-[16%] px-1.5 py-2 font-semibold">
+                                Date
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {overviewLeadTimelineRecords.map(
+                              (registration) => (
+                                <tr
+                                  key={registration.id}
+                                className="block border-b border-slate-100 py-1 text-slate-700 last:border-0 sm:table-row sm:border-0 sm:py-0"
+                                >
+                                <td className="block px-1.5 py-1.5 sm:table-cell sm:w-[28%] sm:py-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="min-w-0 truncate font-semibold text-slate-900">
+                                      {registration.studentName ||
+                                        "New enquiry"}
+                                    </span>
+                                    <span
+                                      className={`shrink-0 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium sm:hidden ${statusStyle(registration.status).text}`}
+                                    >
+                                      {statusLabel(registration.status)}
+                                    </span>
+                                  </div>
+                                  <span className="hidden text-[10px] text-slate-500 sm:block">
+                                      {Number.isFinite(registration.age) &&
+                                      registration.age > 0
+                                        ? `Age ${registration.age}`
+                                        : "Age not recorded"}
+                                    </span>
+                                  <div className="mt-0.5 space-y-0.5 text-[10px] text-slate-500 sm:hidden">
+                                    <p className="truncate">
+                                      {Number.isFinite(registration.age) &&
+                                      registration.age > 0
+                                        ? `Age ${registration.age}`
+                                        : "Age not recorded"}
+                                      {" · "}
+                                      {registration.contactNumber || "—"}
+                                    </p>
+                                    <p className="truncate">
+                                      {registration.programInterest || "—"}
+                                      {" · "}
+                                      {registration.createdAt
+                                        ? new Date(
+                                            registration.createdAt,
+                                          ).toLocaleDateString("en-IN", {
+                                            day: "2-digit",
+                                            month: "short",
+                                          })
+                                        : "Date not recorded"}
+                                    </p>
+                                  </div>
+                                  </td>
+                                  <td
+                                  className="hidden truncate px-1.5 py-0.5 sm:table-cell sm:w-[20%] sm:py-2"
+                                    title={registration.contactNumber}
+                                  >
+                                    {registration.contactNumber || "—"}
+                                  </td>
+                                  <td
+                                  className="hidden truncate px-1.5 py-0.5 sm:table-cell sm:w-[19%] sm:py-2"
+                                    title={registration.programInterest}
+                                  >
+                                    {registration.programInterest || "—"}
+                                  </td>
+                                <td className="hidden px-1.5 py-0.5 sm:table-cell sm:w-[17%] sm:py-2">
+                                    <span
+                                      className={`inline-block max-w-full truncate rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium ${statusStyle(registration.status).text}`}
+                                    >
+                                      {statusLabel(registration.status)}
+                                    </span>
+                                  </td>
+                                  <td className="hidden whitespace-nowrap px-1.5 py-0.5 text-slate-500 sm:table-cell sm:w-[16%] sm:py-2">
+                                    {registration.createdAt
+                                      ? new Date(
+                                          registration.createdAt,
+                                        ).toLocaleDateString("en-IN", {
+                                          day: "2-digit",
+                                          month: "short",
+                                        })
+                                      : "—"}
+                                  </td>
+                                </tr>
+                              ),
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="py-5 text-center text-sm text-slate-500">
+                        No enquiry timelines yet.
+                      </p>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mt-2 min-h-9 w-full justify-between px-2 text-xs text-[#8F2028] hover:bg-rose-50 hover:text-[#741a21]"
+                      onClick={() => setActiveDashboardTab("Leads")}
+                    >
+                      View all leads
+                      <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                <Card className="min-w-0 border border-slate-200 bg-white shadow-sm md:order-2 xl:order-3 xl:min-h-[266px]">
+                  <CardHeader className="flex-row items-start justify-between gap-2 space-y-0 px-3 pb-2 pt-3">
+                    <div className="min-w-0">
+                      <CardTitle
+                        id="overview-attendance-outlook-title"
+                        className="text-base font-semibold leading-5"
+                      >
+                        Attendance Streak
+                      </CardTitle>
+                      <CardDescription className="mt-1 text-xs">
+                        {saturdayEligibleStudentCount > 0
+                          ? "Students who may come on Saturday"
+                          : "No students currently match Saturday's pattern"}
+                      </CardDescription>
+                    </div>
+                    <CalendarRange
+                      aria-hidden="true"
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#8F2028]"
+                    />
+                  </CardHeader>
+                  <CardContent className="px-3 pb-3 pt-0">
+                    {loadingOverview ? (
+                      <p
+                        role="status"
+                        className="py-4 text-center text-sm text-slate-500"
+                      >
+                        Loading attendance history...
+                      </p>
+                    ) : (
+                      <>
+                        <div
+                          className="flex items-center gap-1.5"
+                          role="img"
+                          aria-label={`Recent class history: ${
+                            topSaturdayAttendancePattern?.matchingDayCount ?? 0
+                          } Saturday classes out of ${
+                            topSaturdayAttendancePattern?.recentClassDates
+                              .length ?? 0
+                          }`}
+                        >
+                          {Array.from({ length: 5 }, (_, index) => {
+                            const classDate =
+                              topSaturdayAttendancePattern?.recentClassDates[
+                                index
+                              ];
+                            const wasSaturday = classDate?.getDay() === 6;
+
+                            return (
+                              <span
+                                key={index}
+                                title={
+                                  classDate
+                                    ? classDate.toLocaleDateString("en-IN", {
+                                        day: "numeric",
+                                        month: "short",
+                                      })
+                                    : "No class recorded"
+                                }
+                                className={`h-3.5 w-3.5 rounded-full ${
+                                  wasSaturday
+                                    ? "bg-emerald-500"
+                                    : classDate
+                                      ? "bg-rose-200"
+                                      : "bg-slate-200"
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <p className="text-2xl font-bold leading-none tabular-nums text-slate-900">
+                            {topSaturdayAttendancePattern
+                              ? `${topSaturdayAttendancePattern.matchingDayCount}/${topSaturdayAttendancePattern.recentClassDates.length}`
+                              : "0/5"}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Recent classes
+                          </p>
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {saturdayEligibleStudentCount} student
+                          {saturdayEligibleStudentCount === 1 ? "" : "s"} meet
+                          the Saturday pattern
+                        </p>
+                      </>
+                    )}
+                    <div
+                      className={`mt-3 flex items-center gap-2 rounded-lg border p-2.5 ${
+                        overviewData.totalUsers > 0 &&
+                        overviewData.activeStudents === overviewData.totalUsers
+                          ? "border-emerald-100 bg-emerald-50"
+                          : "border-amber-100 bg-amber-50"
+                      }`}
+                    >
+                      <CheckCircle2
+                        aria-hidden="true"
+                        className={`h-4 w-4 shrink-0 ${
+                          overviewData.totalUsers > 0 &&
+                          overviewData.activeStudents ===
+                            overviewData.totalUsers
+                            ? "text-emerald-600"
+                            : "text-amber-600"
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-800">
+                          {overviewData.totalUsers > 0 &&
+                          overviewData.activeStudents === overviewData.totalUsers
+                            ? "All student accounts are active"
+                            : overviewData.totalUsers > 0
+                              ? "Some accounts need review"
+                              : "Account status unavailable"}
+                        </p>
+                        <p className="text-[10px] text-slate-600">
+                          Account status is separate from attendance
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mt-2 min-h-9 justify-between px-2 text-xs text-[#8F2028] hover:bg-rose-50 hover:text-[#741a21]"
+                      onClick={() => setActiveDashboardTab("Attendance")}
+                    >
+                      View all attendance
+                      <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                    </Button>
+                  </CardContent>
+                </Card>
+              </div>
+            </section>
+          )}
 
           {/* Footer */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.8, duration: 0.4 }}
-            className="mt-14 border-t border-red-100/80 pt-6"
-          >
+          {activeDashboardTab === "Overview" && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.8, duration: 0.4 }}
+              className="mt-14 border-t border-red-100/80 pt-6"
+            >
             <div className="flex flex-col gap-2 text-sm text-gray-500 sm:flex-row sm:items-center sm:justify-between">
               <p>© {currentDateTime.getFullYear()} Cyborg Robotics Academy</p>
               <div className="flex flex-wrap items-center gap-3 text-xs font-medium uppercase tracking-[0.14em] text-gray-400">
                 <span>System Status: All systems operational</span>
               </div>
             </div>
-          </motion.div>
+            </motion.div>
+          )}
+          </div>
+
         </div>
 
         <Dialog open={drilldownOpen} onOpenChange={setDrilldownOpen}>
@@ -4199,6 +4485,11 @@ const AdminDashboard = () => {
               </DialogHeader>
 
               <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
+                {loadingRegistrationRecords ? (
+                  <p role="status" className="mb-4 text-sm text-gray-500">
+                    Loading registration details…
+                  </p>
+                ) : null}
                 <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
                   {[
                     {
@@ -4437,7 +4728,7 @@ const StatCard = ({
 }: any) => {
   const isBrandPrimary =
     emphasis === "primary" &&
-    (title === "Active Students" || title === "Monthly Revenue");
+    (title === "Active Students" || title === "Revenue");
 
   return (
     <Card
@@ -4519,54 +4810,6 @@ const StatCard = ({
   );
 };
 
-const ActionItem = ({
-  name,
-  description,
-  time,
-  icon,
-  classDateTime,
-  courseLabel,
-}: {
-  name: string;
-  description: string;
-  time: string;
-  icon: React.ReactNode;
-  classDateTime?: Date;
-  courseLabel?: string;
-}) => {
-  return (
-    <div className="flex items-start gap-4">
-      <div className="mt-1">{icon}</div>
-      <div className="flex-1 space-y-1">
-        <p className="text-sm font-medium leading-none text-gray-900">{name}</p>
-        <p className="text-sm text-muted-foreground">{description}</p>
-        {classDateTime && courseLabel ? (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">
-              <CalendarRange className="h-3.5 w-3.5" />
-              {classDateTime.toLocaleDateString("en-IN", {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-              })}
-              {" · "}
-              {classDateTime.toLocaleTimeString("en-IN", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800">
-              <BookOpen className="h-3.5 w-3.5" />
-              {courseLabel}
-            </span>
-          </div>
-        ) : null}
-        <p className="text-xs text-muted-foreground mt-1">{time}</p>
-      </div>
-    </div>
-  );
-};
-export { ActionItem };
 const getLocalDateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
@@ -4594,7 +4837,11 @@ function AdminLeadTimelineSection({
       : registration.dateOfRegistration
         ? new Date(`${registration.dateOfRegistration}T00:00:00`)
         : null;
-    return Boolean(created && !Number.isNaN(created.getTime()) && getLocalDateKey(created) === todayKey);
+    return Boolean(
+      created &&
+        !Number.isNaN(created.getTime()) &&
+        getLocalDateKey(created) === todayKey,
+    );
   }, [todayKey]);
 
   const filteredRegistrations = useMemo(() => {
@@ -4603,6 +4850,7 @@ function AdminLeadTimelineSection({
       .filter((registration) => {
         const matchesSearch = !term || [
           registration.studentName,
+          registration.age,
           registration.contactNumber,
           registration.email,
           registration.referralSource,
@@ -4760,7 +5008,9 @@ function AdminLeadTimelineSection({
             <p className="py-6 text-center text-sm text-gray-500">Loading student timelines…</p>
           ) : filteredRegistrations.length === 0 ? (
             <p className="py-6 text-center text-sm text-gray-500">
-              {registrations.length ? "No timelines match your search." : "No enquiry timelines yet."}
+              {registrations.length
+                ? "No timelines match your search."
+                : "No enquiry timelines yet."}
             </p>
           ) : (
             <>
@@ -4786,16 +5036,17 @@ function AdminLeadTimelineSection({
               role="region"
               tabIndex={0}
             >
-              <table className="w-full min-w-[900px] text-left text-sm">
+              <table className="w-full min-w-[980px] text-left text-sm">
                 <caption className="sr-only">
-                  Student enquiries with contact details, trial status, follow-up, and lead outcome
+                  Student enquiries with age, contact details, trial status, follow-up, and lead outcome
                 </caption>
                 <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur">
                   <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wide text-slate-500">
                     <th scope="col" className="px-4 py-3.5 font-semibold">Enquiry</th>
+                    <th scope="col" className="px-4 py-3.5 font-semibold">Age</th>
                     <th scope="col" className="px-4 py-3.5 font-semibold">Contact</th>
                     <th scope="col" className="px-4 py-3.5 font-semibold">Trial</th>
-                    <th scope="col" className="px-4 py-3.5 font-semibold">Lead outcome</th>
+                    <th scope="col" className="px-4 py-3.5 font-semibold">Status / outcome</th>
                   </tr>
                 </thead>
               {visibleRegistrations.map((registration) => {
@@ -4813,7 +5064,9 @@ function AdminLeadTimelineSection({
                       <th scope="row" className="px-4 py-4 align-top font-medium text-slate-900">
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold">{registration.studentName || "New enquiry"}</span>
-                          {date && !Number.isNaN(date.getTime()) && getLocalDateKey(date) === todayKey ? (
+                          {date &&
+                          !Number.isNaN(date.getTime()) &&
+                          getLocalDateKey(date) === todayKey ? (
                             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">New</span>
                           ) : null}
                         </span>
@@ -4834,6 +5087,11 @@ function AdminLeadTimelineSection({
                           {expanded ? "Hide" : "View"}
                         </button>
                       </th>
+                      <td className="whitespace-nowrap px-4 py-4 align-top text-slate-700">
+                        {Number.isFinite(registration.age) && registration.age > 0
+                          ? `${registration.age} years`
+                          : "—"}
+                      </td>
                       <td className="px-4 py-4 align-top text-slate-700">
                         <span className="block font-medium">{registration.contactNumber || "—"}</span>
                         <span className="mt-0.5 block text-xs text-slate-500">{registration.email || ""}</span>
@@ -4845,22 +5103,27 @@ function AdminLeadTimelineSection({
                             : "Not booked"}
                         </span>
                         <span className="mt-0.5 block text-xs text-slate-500">
-                          {registration.trialDate ? (
-                            <span className="inline-flex rounded-full bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">
-                              {statusLabel(registration.status)}{registration.trialTime ? ` · ${registration.trialTime}` : ""}
-                            </span>
-                          ) : null}
+                          {registration.trialDate && registration.trialTime
+                            ? registration.trialTime
+                            : null}
                         </span>
                       </td>
                       <td className="px-4 py-4 align-top">
-                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${registration.leadOutcome ? "border-red-100 bg-red-50 text-red-800" : "border-amber-100 bg-amber-50 text-amber-800"}`}>
-                          {registration.leadOutcome ? leadOutcomeLabel(registration.leadOutcome) : "Pending"}
+                        <span className={`inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold ${statusStyle(registration.status).text}`}>
+                          {statusLabel(registration.status)}
+                        </span>
+                        <span className="mt-1 block text-[11px] text-slate-500">
+                          Outcome: {registration.status === "show"
+                            ? "Attended"
+                            : registration.leadOutcome
+                              ? leadOutcomeLabel(registration.leadOutcome)
+                              : "Pending"}
                         </span>
                       </td>
                     </tr>
                     {expanded && (
                       <tr id={timelineId}>
-                        <td colSpan={4} className="border-t border-slate-100 bg-slate-50 p-3 sm:p-4">
+                        <td colSpan={5} className="border-t border-slate-100 bg-slate-50 p-3 sm:p-4">
                           <div className="space-y-4">
                             <StudentTimelineStrip registration={registration} />
                             <section aria-label={`Follow-up history for ${registration.studentName || "student"}`} className="rounded-lg border border-slate-200 bg-white p-4">

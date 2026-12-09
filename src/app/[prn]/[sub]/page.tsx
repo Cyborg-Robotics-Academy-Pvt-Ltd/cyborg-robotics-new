@@ -1361,6 +1361,9 @@ const Page = ({
                             width={50}
                             height={50}
                             src={student.profileimage}
+                            unoptimized
+                            loading="lazy"
+                            sizes="48px"
                             alt={
                               student.fullName || student.username || "Student"
                             }
@@ -2559,6 +2562,9 @@ const Page = ({
                             src={url}
                             alt={`Media ${index + 1}`}
                             fill
+                            unoptimized
+                            loading="lazy"
+                            sizes="(min-width: 1024px) 20vw, (min-width: 768px) 25vw, (min-width: 640px) 33vw, 50vw"
                             className="object-cover"
                             onError={(e) => {
                               const target = e.target as HTMLImageElement;

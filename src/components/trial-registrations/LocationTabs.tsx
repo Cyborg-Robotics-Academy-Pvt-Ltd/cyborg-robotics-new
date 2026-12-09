@@ -52,12 +52,12 @@ export function LocationTabs({ locationFilter, onChange, counts }: Props) {
             className={cn(
               "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-1",
               selected
-                ? "bg-white text-stone-900 shadow-sm"
+                ? "bg-red-800 text-white shadow-sm"
                 : "text-stone-600 hover:text-stone-900",
             )}
           >
             <span>{option.label}</span>
-            <span className={cn("tabular-nums", selected ? "text-stone-700" : "text-stone-500")}>
+            <span className={cn("tabular-nums", selected ? "text-white" : "text-stone-500")}>
               {counts[option.count]}
             </span>
           </button>

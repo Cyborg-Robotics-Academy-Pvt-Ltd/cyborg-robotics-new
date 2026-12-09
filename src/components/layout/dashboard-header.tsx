@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { auth, db } from "@/lib/firebase";
+import { clearServerAuthSession } from "@/lib/server-auth-session";
 import { signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { useRouter } from "next/navigation";
@@ -62,6 +63,7 @@ export default function DashboardHeader() {
         throw new Error("Firebase Auth is not initialized.");
       }
 
+      await clearServerAuthSession();
       await signOut(auth);
       localStorage.removeItem("userRole");
       router.push("/");

@@ -38,10 +38,13 @@ function matchesDateRange(registration: TrialRegistration, range: DateRange) {
 }
 
 function matchesStatusFilter(registration: TrialRegistration, statusFilter: string) {
-  if (statusFilter === "not-booked") return !registration.trialDate;
+  if (statusFilter === "not-booked") {
+    return !(registration.trialDate && registration.trialTime);
+  }
 
-  return (registration.status || "booked").toLowerCase() ===
-    statusFilter.toLowerCase();
+  // An empty status is shown as blank in the status column, so it must not
+  // be treated as Booked when applying the Booked filter.
+  return (registration.status || "").toLowerCase() === statusFilter.toLowerCase();
 }
 
 export function useRegistrationFilters(
@@ -307,6 +310,8 @@ export function useRegistrationFilters(
     setFollowUpDateFilter,
     sortField,
     sortDir,
+    setSortField,
+    setSortDir,
     toggleSort,
 
     // derived

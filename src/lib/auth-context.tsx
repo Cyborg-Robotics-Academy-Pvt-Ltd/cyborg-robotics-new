@@ -58,6 +58,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setLoading(true);
 
       if (user) {
+        void user
+          .getIdToken()
+          .then((idToken) =>
+            fetch("/api/auth/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ idToken }),
+            }),
+          )
+          .catch((error) => {
+            console.error("Could not sync server authentication session:", error);
+          });
+
         try {
           // Check if we already have the role in localStorage for instant loading
           const storedRole = localStorage.getItem("userRole");
@@ -108,6 +121,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           setLoading(false);
         }
       } else {
+        void fetch("/api/auth/session", { method: "DELETE" }).catch((error) => {
+          console.error("Could not clear server authentication session:", error);
+        });
         setUserRole(null);
         localStorage.removeItem("userRole");
         setLoading(false);

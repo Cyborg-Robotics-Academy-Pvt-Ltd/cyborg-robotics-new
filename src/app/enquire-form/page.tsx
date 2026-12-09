@@ -4,9 +4,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
+  CalendarClock,
   Inbox,
   History,
-  Loader2,
   Plus,
   RefreshCw,
 } from "lucide-react";
@@ -16,6 +16,7 @@ import { useRegistrationFilters } from "@/components/hooks/useRegistrationFilter
 
 import { FilterBar } from "@/components/trial-registrations/FilterBar";
 import { DesktopTable } from "@/components/trial-registrations/DesktopTable";
+import { LocationTabs } from "@/components/trial-registrations/LocationTabs";
 import { MobileList } from "@/components/trial-registrations/MobileList";
 import { EditDialog } from "@/components/trial-registrations/EditDialog";
 import { FollowUpDialog } from "@/components/trial-registrations/FollowUpDialog";
@@ -24,6 +25,10 @@ import { DeleteAlertDialog } from "@/components/trial-registrations/DeleteAlertD
 import { RescheduleDialog } from "@/components/trial-registrations/RescheduleDialog";
 import { ManualEnquiryDialog } from "@/components/trial-registrations/ManualEnquiryDialog";
 import { LocationFilter, TrialRegistration } from "./types";
+import {
+  EnquirySavedView,
+  getEnquirySavedViewFilters,
+} from "./enquiry-presets";
 import { useAuth } from "@/lib/auth-context";
 import { SalesAnalytics } from "@/components/trial-registrations/SalesAnalytics";
 
@@ -49,6 +54,12 @@ const Page = () => {
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [activeView, setActiveView] = useState<EnquiryView>("enquiries");
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [enquiriesPerPage, setEnquiriesPerPage] = useState(10);
+  const density = "comfortable" as const;
+  const [urlStateReady, setUrlStateReady] = useState(false);
+  const skipPaginationResetRef = React.useRef(false);
   const dateRange = useMemo(() => {
     const today = istYmd(new Date());
     if (datePreset === "today") return { start: today, end: today };
@@ -72,6 +83,12 @@ const Page = () => {
     registrations,
     loading,
     error,
+    totalCount,
+    modeCounts,
+    isPaged,
+    hasNextPage,
+    goToNextPage,
+    setRequireFullFeed,
     updateStatus,
     updateSalesSelectedCenter,
     rescheduleTrial,
@@ -85,7 +102,10 @@ const Page = () => {
     updateFollowUp,
     editRegistration,
     deleteRegistration,
-  } = useTrialRegistrations();
+  } = useTrialRegistrations({
+    page: currentPage,
+    pageSize: enquiriesPerPage,
+  });
 
   const {
     searchTerm,
@@ -107,11 +127,33 @@ const Page = () => {
     sortField,
     sortDir,
     toggleSort,
-    filtered,
+    filtered: matchingRegistrations,
     locationCounts,
-    hasActiveFilters,
+    hasActiveFilters: hasRegistrationFilters,
     clearFilters,
+    setSortField,
+    setSortDir,
   } = useRegistrationFilters(registrations, dateRange);
+
+  const filtered = useMemo(
+    () => duplicatesOnly
+      ? matchingRegistrations.filter((registration) => registration.isDuplicate)
+      : matchingRegistrations,
+    [duplicatesOnly, matchingRegistrations],
+  );
+  const hasActiveFilters =
+    hasRegistrationFilters || datePreset !== "all" || duplicatesOnly;
+
+  const requireFullRegistrationFeed =
+    activeView === "analytics" ||
+    hasActiveFilters ||
+    locationFilter !== "all" ||
+    sortField !== "createdAt" ||
+    sortDir !== "desc";
+
+  useEffect(() => {
+    setRequireFullFeed(requireFullRegistrationFeed);
+  }, [requireFullRegistrationFeed, setRequireFullFeed]);
 
   useEffect(() => {
     const readUrlState = () => {
@@ -122,16 +164,120 @@ const Page = () => {
       const mode: LocationFilter = requestedMode === "online" || requestedMode === "offline"
         ? requestedMode
         : "all";
+      const requestedDate = params.get("date");
+      const nextDatePreset = ["today", "7d", "30d", "month", "custom"].includes(requestedDate || "")
+        ? requestedDate!
+        : "all";
+      const requestedCenter = params.get("center") || "all";
+      const nextCenter = [
+        "all",
+        "unable-to-visit-hq",
+        "kalyani-nagar-pune",
+        "kharadi-pune",
+        "magarpatta-pune",
+      ].includes(requestedCenter)
+        ? requestedCenter as typeof centerFilter
+        : "all";
+      const requestedStatus = params.get("status") || "all";
+      const nextStatus = ["all", "booked", "show", "no-show", "reschedule", "cancelled", "not-booked"]
+        .includes(requestedStatus)
+        ? requestedStatus
+        : "all";
+      const requestedTemp = params.get("temp") || "all";
+      const nextTemp = ["all", "hot", "warm", "cold"].includes(requestedTemp)
+        ? requestedTemp as typeof leadTempFilter
+        : "all";
+      const requestedOutcome = params.get("outcome") || "all";
+      const nextOutcome = ["all", "opened", "closed", "nurture", "later", "joined"].includes(requestedOutcome)
+        ? requestedOutcome as typeof leadOutcomeFilter
+        : "all";
+      const requestedSort = params.get("sort");
+      const requestedSortDir = params.get("dir");
+      const requestedSize = Number(params.get("size"));
+      skipPaginationResetRef.current = true;
       setActiveView(view);
       setLocationFilter(mode);
-      if (params.get("view") !== view || params.get("mode") !== mode) {
-        writeViewAndModeToUrl(view, mode, true);
-      }
+      setSearchTerm(params.get("q") || "");
+      setDatePreset(nextDatePreset);
+      setCustomStart(params.get("start") || "");
+      setCustomEnd(params.get("end") || "");
+      setCenterFilter(nextCenter);
+      setStatusFilter(nextStatus);
+      setLeadTempFilter(nextTemp);
+      setLeadOutcomeFilter(nextOutcome);
+      setTrialDateFilter(params.get("trialDate") || "");
+      setFollowUpDateFilter(params.get("followUpDate") || "");
+      setDuplicatesOnly(params.get("duplicates") === "1");
+      setCurrentPage(Math.max(1, Number(params.get("page")) || 1));
+      setEnquiriesPerPage(ENQUIRIES_PER_PAGE_OPTIONS.includes(requestedSize) ? requestedSize : 10);
+      setSortField(requestedSort === "studentName" || requestedSort === "trialDate" || requestedSort === "createdAt"
+        ? requestedSort
+        : "createdAt");
+      setSortDir(requestedSortDir === "asc" ? "asc" : "desc");
+      setUrlStateReady(true);
     };
     readUrlState();
     window.addEventListener("popstate", readUrlState);
     return () => window.removeEventListener("popstate", readUrlState);
-  }, [setLocationFilter]);
+  }, [
+    setLocationFilter,
+    setSearchTerm,
+    setCenterFilter,
+    setStatusFilter,
+    setLeadTempFilter,
+    setLeadOutcomeFilter,
+    setTrialDateFilter,
+    setFollowUpDateFilter,
+    setSortField,
+    setSortDir,
+  ]);
+
+  useEffect(() => {
+    if (!urlStateReady) return;
+    const url = new URL(window.location.href);
+    const params = url.searchParams;
+    const setOrDelete = (key: string, value: string, defaultValue = "") => {
+      if (value && value !== defaultValue) params.set(key, value);
+      else params.delete(key);
+    };
+    params.set("view", activeView);
+    params.set("mode", locationFilter);
+    setOrDelete("q", searchTerm.trim());
+    setOrDelete("date", datePreset, "all");
+    setOrDelete("start", customStart);
+    setOrDelete("end", customEnd);
+    setOrDelete("center", centerFilter, "all");
+    setOrDelete("status", statusFilter, "all");
+    setOrDelete("temp", leadTempFilter, "all");
+    setOrDelete("outcome", leadOutcomeFilter, "all");
+    setOrDelete("trialDate", trialDateFilter);
+    setOrDelete("followUpDate", followUpDateFilter);
+    setOrDelete("duplicates", duplicatesOnly ? "1" : "");
+    setOrDelete("page", String(currentPage), "1");
+    setOrDelete("size", String(enquiriesPerPage), "10");
+    setOrDelete("sort", sortField, "createdAt");
+    setOrDelete("dir", sortDir, "desc");
+    window.history.replaceState({}, "", url);
+  }, [
+    urlStateReady,
+    activeView,
+    locationFilter,
+    searchTerm,
+    datePreset,
+    customStart,
+    customEnd,
+    centerFilter,
+    statusFilter,
+    leadTempFilter,
+    leadOutcomeFilter,
+    trialDateFilter,
+    followUpDateFilter,
+    duplicatesOnly,
+    currentPage,
+    enquiriesPerPage,
+    sortField,
+    sortDir,
+  ]);
 
   const changeView = (view: EnquiryView) => {
     setActiveView(view);
@@ -165,20 +311,20 @@ const Page = () => {
     [filtered],
   );
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [enquiriesPerPage, setEnquiriesPerPage] = useState(10);
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filtered.length / enquiriesPerPage),
-  );
+  const resultCount = isPaged ? totalCount : filtered.length;
+  const totalPages = Math.max(1, Math.ceil(resultCount / enquiriesPerPage));
 
   const paginatedRegistrations = useMemo(() => {
+    if (isPaged) return filtered;
     const start = (currentPage - 1) * enquiriesPerPage;
     return filtered.slice(start, start + enquiriesPerPage);
-  }, [currentPage, enquiriesPerPage, filtered]);
+  }, [currentPage, enquiriesPerPage, filtered, isPaged]);
 
   useEffect(() => {
+    if (skipPaginationResetRef.current) {
+      skipPaginationResetRef.current = false;
+      return;
+    }
     setCurrentPage(1);
   }, [
     searchTerm,
@@ -192,6 +338,7 @@ const Page = () => {
     leadOutcomeFilter,
     trialDateFilter,
     followUpDateFilter,
+    duplicatesOnly,
     sortField,
     sortDir,
   ]);
@@ -250,6 +397,24 @@ const Page = () => {
     if (canDelete) setDeleteTarget(registration);
   };
 
+  const clearAllFilters = () => {
+    clearFilters();
+    setDatePreset("all");
+    setCustomStart("");
+    setCustomEnd("");
+    setDuplicatesOnly(false);
+  };
+
+  const applySavedView = (view: EnquirySavedView) => {
+    clearAllFilters();
+    const savedViewFilters = getEnquirySavedViewFilters(view, istYmd(new Date()));
+    setStatusFilter(savedViewFilters.statusFilter);
+    setTrialDateFilter(savedViewFilters.trialDateFilter);
+    setDuplicatesOnly(savedViewFilters.duplicatesOnly);
+  };
+
+  const refreshPage = () => window.location.reload();
+
   /**
    * Whether the Counsellor Remark / Close Remark columns should
    * render at all. A table's columns are shared across every row,
@@ -261,15 +426,50 @@ const Page = () => {
     [filtered],
   );
 
+  const toolbarActions = (
+    <>
+      {activeView === "enquiries" && (
+        <span className="mr-auto text-xs text-stone-500" aria-live="polite">
+          Showing {resultCount ? (currentPage - 1) * enquiriesPerPage + 1 : 0}–
+          {Math.min(currentPage * enquiriesPerPage, resultCount)} of {resultCount}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={refreshPage}
+        aria-label="Refresh enquiries"
+        className="inline-flex h-9 items-center gap-2 rounded-md border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 transition hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+      >
+        <RefreshCw aria-hidden className="h-4 w-4" />
+        Refresh
+      </button>
+      <button
+        type="button"
+        onClick={() => setActivityOpen(true)}
+        className="inline-flex h-9 items-center gap-2 rounded-md border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 transition hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+      >
+        <History aria-hidden className="h-4 w-4" />
+        Activity
+      </button>
+    </>
+  );
+
   /* LOADING */
 
   if (loading) {
     return (
-      <div className="flex min-h-[400px] items-center justify-center bg-stone-50">
-        <Loader2 className="h-5 w-5 animate-spin text-red-600" />
-        <span className="ml-2.5 text-sm text-stone-500">
-          Loading registrations…
-        </span>
+      <div className="min-h-[400px] bg-stone-50 p-6" aria-busy="true" aria-label="Loading enquiries">
+        <div className="mx-auto max-w-7xl space-y-4">
+          <div className="h-9 w-56 animate-pulse rounded bg-stone-200" />
+          <div className="h-12 animate-pulse rounded-xl bg-stone-200" />
+          <div className="h-16 animate-pulse rounded-xl bg-stone-200" />
+          <div className="space-y-2 rounded-xl border border-stone-200 bg-white p-4">
+            {[0, 1, 2, 3].map((row) => (
+              <div key={row} className="h-12 animate-pulse rounded bg-stone-100" />
+            ))}
+          </div>
+          <span className="sr-only">Loading registrations…</span>
+        </div>
       </div>
     );
   }
@@ -278,35 +478,46 @@ const Page = () => {
 
   if (error) {
     return (
-      <div className="flex min-h-[400px] flex-col items-center justify-center gap-2 bg-stone-50">
-        <AlertTriangle className="h-6 w-6 text-red-600" />
-        <p className="text-sm text-stone-600">{error}</p>
+      <div className="flex min-h-[400px] flex-col items-center justify-center gap-3 bg-stone-50 px-4 text-center">
+        <AlertTriangle aria-hidden className="h-7 w-7 text-red-600" />
+        <p role="alert" className="max-w-xl text-sm text-stone-700">{error}</p>
+        <button
+          type="button"
+          onClick={refreshPage}
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 transition hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+        >
+          <RefreshCw aria-hidden className="h-4 w-4" />
+          Retry
+        </button>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-stone-50">
-      {/* HEADER */}
+      <div className="mx-auto max-w-[1600px] px-3 py-4 sm:px-5 lg:px-6">
+        <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-stone-900">
+              Free Trial Enquiries
+            </h1>
+            <p className="mt-0.5 text-sm text-stone-500">
+              Review and manage trial enquiries
+            </p>
+          </div>
+          {canAddTrialSlot && (
+            <button
+              type="button"
+              onClick={() => setManualEnquiryOpen(true)}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-red-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 focus-visible:ring-offset-2"
+            >
+              <Plus aria-hidden className="h-4 w-4" />
+              New enquiry
+            </button>
+          )}
+        </header>
 
-      <div className="relative">
-        <h1 className="text-xl font-bold tracking-tight text-stone-900 text-center py-2">
-          Free Trial Enquiries
-        </h1>
-
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="absolute right-4 top-1/2 -translate-y-1/2 inline-flex items-center gap-2 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 transition hover:bg-stone-100"
-          aria-label="Refresh enquiries"
-        >
-          <RefreshCw className="h-4 w-4" />
-          Refresh
-        </button>
-      </div>
-
-      <div className="container mx-auto max-w-7xl px-4 py-3 sm:px-6">
-        <div role="tablist" aria-label="Enquiry page views" className="mb-4 flex gap-5 border-b border-stone-200">
+        <div role="tablist" aria-label="Enquiry page views" className="mb-3 flex gap-5 border-b border-stone-200">
           {([
             { view: "enquiries", label: "Enquiries", Icon: Inbox },
             { view: "analytics", label: "Analytics", Icon: BarChart3 },
@@ -328,11 +539,46 @@ const Page = () => {
             </button>
           ))}
         </div>
-        <div className="mb-2 flex min-w-0">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <LocationTabs
+            locationFilter={locationFilter}
+            onChange={changeMode}
+            counts={isPaged ? modeCounts : locationCounts}
+          />
+        </div>
+
+        <div className="mb-2 flex flex-wrap gap-2" aria-label="Saved enquiry views">
+          <button
+            type="button"
+            onClick={() => applySavedView("needs-slot")}
+            aria-pressed={statusFilter === "not-booked"}
+            className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${statusFilter === "not-booked" ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
+          >
+            Needs Slot
+          </button>
+          <button
+            type="button"
+            onClick={() => applySavedView("today")}
+            aria-pressed={trialDateFilter === istYmd(new Date())}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${trialDateFilter === istYmd(new Date()) ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
+          >
+            <CalendarClock aria-hidden className="h-3.5 w-3.5" />
+            Today&apos;s Trials
+          </button>
+          <button
+            type="button"
+            onClick={() => applySavedView("duplicates")}
+            aria-pressed={duplicatesOnly}
+            className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${duplicatesOnly ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
+          >
+            Duplicates
+          </button>
+        </div>
+
+        <div className="mb-3 min-w-0">
           <FilterBar
             locationFilter={locationFilter}
             onLocationChange={changeMode}
-            locationCounts={locationCounts}
             datePreset={datePreset}
             onDatePresetChange={setDatePreset}
             dateStart={customStart}
@@ -353,49 +599,22 @@ const Page = () => {
             onTrialDateChange={setTrialDateFilter}
             followUpDateFilter={followUpDateFilter}
             onFollowUpDateChange={setFollowUpDateFilter}
-            hasActiveFilters={hasActiveFilters || datePreset !== "all"}
-            onClearFilters={() => { clearFilters(); setDatePreset("all"); setCustomStart(""); setCustomEnd(""); }}
+            duplicatesOnly={duplicatesOnly}
+            onDuplicatesOnlyChange={setDuplicatesOnly}
+            onClearFilters={clearAllFilters}
           />
         </div>
 
-        <div className="mb-2 flex flex-wrap items-stretch gap-2">
-          <div className="flex flex-wrap items-stretch gap-2">
-          <div className="flex min-w-[170px] items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2 shadow-sm">
-            <p className="text-xs font-medium text-stone-500">
-              Direct trial bookings
-            </p>
-            <p className="text-lg font-semibold leading-none text-stone-900">
-              {bookingCounts.direct}
-            </p>
+        {(activeView === "analytics" || filtered.length === 0) && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-stone-200 bg-stone-100/70 p-2">
+            {toolbarActions}
           </div>
-          {canAddTrialSlot && (
-            <button
-              type="button"
-              onClick={() => setManualEnquiryOpen(true)}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-red-700 px-3.5 text-sm font-medium text-white shadow-sm transition hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
-            >
-              <Plus aria-hidden className="h-4 w-4" />
-              New enquiry
-            </button>
-          )}
-          <div className="flex min-w-[170px] items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2 shadow-sm">
-            <p className="text-xs font-medium text-stone-500">
-              Booked after follow-up
-            </p>
-            <p className="text-lg font-semibold leading-none text-stone-900">
-              {bookingCounts.followUp}
-            </p>
+        )}
+        {activeView === "enquiries" && filtered.length > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-stone-200 bg-stone-100/70 p-2 md:hidden">
+            {toolbarActions}
           </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActivityOpen(true)}
-            className="ml-auto inline-flex h-10 items-center justify-center gap-2 self-center rounded-lg border border-stone-200 bg-white px-3.5 text-sm font-medium text-stone-600 shadow-sm transition-colors hover:border-stone-300 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30"
-          >
-            <History aria-hidden className="h-4 w-4" />
-            Activity
-          </button>
-        </div>
+        )}
 
 
         {/* EMPTY */}
@@ -417,7 +636,7 @@ const Page = () => {
             {registrations.length > 0 && hasActiveFilters && (
               <button
                 type="button"
-                onClick={() => { clearFilters(); setDatePreset("all"); setCustomStart(""); setCustomEnd(""); }}
+                onClick={clearAllFilters}
                 className="text-sm font-medium text-red-600 hover:text-red-700"
               >
                 Clear filters
@@ -427,6 +646,7 @@ const Page = () => {
         ) : (
           <>
             <DesktopTable
+              toolbarContent={toolbarActions}
               registrations={paginatedRegistrations}
               hasShowRows={hasShowRows}
               canModify={canModify}
@@ -434,6 +654,7 @@ const Page = () => {
               marketingView={marketingView}
               showContact={!trainerView && (canModify || marketingView)}
               canAddTrialSlot={canAddTrialSlot}
+              density={density}
               openTimelineId={openTimelineId}
               onTimelineToggle={(id) =>
                 setOpenTimelineId((current) => (current === id ? null : id))
@@ -462,6 +683,7 @@ const Page = () => {
               marketingView={marketingView}
               showContact={!trainerView && (canModify || marketingView)}
               canAddTrialSlot={canAddTrialSlot}
+              density={density}
               openTimelineId={openTimelineId}
               onTimelineToggle={(id) =>
                 setOpenTimelineId((current) => (current === id ? null : id))
@@ -502,11 +724,11 @@ const Page = () => {
 
               <div className="flex items-center justify-between gap-4">
                 <p className="text-sm text-stone-500">
-                  Page {currentPage} of {totalPages} · {filtered.length}{" "}
+                  Page {currentPage} of {totalPages} · {resultCount}{" "}
                   enquiries
                 </p>
 
-                {totalPages > 1 && <div className="flex items-center gap-2">
+                {(totalPages > 1 || (isPaged && hasNextPage) || currentPage > 1) && <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setCurrentPage((page) => page - 1)}
@@ -518,8 +740,11 @@ const Page = () => {
 
                   <button
                     type="button"
-                    onClick={() => setCurrentPage((page) => page + 1)}
-                    disabled={currentPage === totalPages}
+                    onClick={() => {
+                      if (isPaged && !goToNextPage()) return;
+                      setCurrentPage((page) => page + 1);
+                    }}
+                    disabled={isPaged ? !hasNextPage : currentPage === totalPages}
                     className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Next

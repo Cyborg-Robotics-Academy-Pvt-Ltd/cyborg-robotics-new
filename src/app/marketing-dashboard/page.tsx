@@ -795,6 +795,7 @@ export default function MarketingDashboardPage() {
             </div>
             <Link
               href="/enquire-form"
+              prefetch={false}
               className={`relative z-10 inline-flex h-11 shrink-0 items-center justify-center rounded-lg bg-white px-5 text-sm font-semibold text-[#A81B1E] shadow-sm transition duration-150 hover:-translate-y-0.5 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#A81B1E]`}
             >
               View enquiries{" "}
@@ -1326,6 +1327,7 @@ export default function MarketingDashboardPage() {
               <div className="flex items-center gap-3">
                 <Link
                   href="/enquire-form"
+                  prefetch={false}
                   className={`inline-flex items-center gap-1 rounded text-sm font-medium text-[#A81B1E] hover:text-[#7F1416] ${FOCUS_RING}`}
                 >
                   Open enquiries{" "}

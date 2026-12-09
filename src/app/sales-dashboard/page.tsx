@@ -779,7 +779,7 @@ export default function SalesDashboardPage() {
                 asChild
                 className={`bg-white text-[#A81B1E] hover:bg-red-50 ${FOCUS_RING}`}
               >
-                <Link href="/enquire-form">
+                <Link href="/enquire-form" prefetch={false}>
                   <FilePlus2 className="mr-2 h-4 w-4" aria-hidden="true" /> Open
                   enquiries
                 </Link>
@@ -789,7 +789,7 @@ export default function SalesDashboardPage() {
                 variant="outline"
                 className={`border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white ${FOCUS_RING}`}
               >
-                <Link href="/admin-dashboard/trial-availability">
+                <Link href="/admin-dashboard/trial-availability" prefetch={false}>
                   <CalendarDays className="mr-2 h-4 w-4" aria-hidden="true" />{" "}
                   Trial slots
                 </Link>

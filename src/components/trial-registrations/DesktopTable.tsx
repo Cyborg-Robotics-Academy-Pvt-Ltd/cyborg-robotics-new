@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Eye, Megaphone, X } from "lucide-react";
 import {
   Table,
@@ -26,9 +26,11 @@ type Props = {
   marketingView: boolean;
   showContact: boolean;
   canAddTrialSlot: boolean;
+  density: "comfortable" | "compact";
   openTimelineId: string | null;
   onTimelineToggle: (id: string) => void;
   canDelete: boolean;
+  toolbarContent?: ReactNode;
   sortField: SortField;
   sortDir: SortDir;
   onToggleSort: (field: SortField) => void;
@@ -51,10 +53,20 @@ const TH =
 
 /* Sticky first column: opaque bg + right divider so scrolled content doesn't bleed through */
 const STICKY_TH =
-  "sticky left-0 z-30 w-[300px] min-w-[300px] max-w-[300px] bg-stone-50 shadow-[1px_0_0_0_theme(colors.stone.200)]";
+  "sticky left-0 z-30 w-[260px] min-w-[260px] max-w-[260px] bg-stone-50 shadow-[1px_0_0_0_theme(colors.stone.200)]";
 const NUMBER_TH = `${TH} w-12 min-w-12 text-center`;
 const COLUMN_VISIBILITY_STORAGE_KEY = "trial-registrations-hidden-columns";
 const TRAINER_COLUMN_VISIBILITY_STORAGE_KEY = "trial-registrations-trainer-hidden-columns";
+const DEFAULT_HIDDEN_COLUMNS: Record<string, boolean> = {
+  contact: true,
+  program: true,
+  enquiryRemark: true,
+  referralSource: true,
+  visitOption: true,
+  counsellorRemark: true,
+  nextFollowUp: true,
+  closeRemark: true,
+};
 
 export function DesktopTable({
   registrations,
@@ -64,12 +76,14 @@ export function DesktopTable({
   marketingView,
   showContact,  
   canAddTrialSlot,
+  density,
   openTimelineId,
   onTimelineToggle,
   canDelete,
   sortField,
   sortDir,
   onToggleSort,
+  toolbarContent,
   ...rowHandlers
 }: Props) {
   const topScrollRef = useRef<HTMLDivElement>(null);
@@ -92,13 +106,18 @@ export function DesktopTable({
       const saved = window.localStorage.getItem(columnVisibilityStorageKey);
       if (saved) {
         const parsed = JSON.parse(saved) as Record<string, unknown>;
+        const storedHiddenColumns = Object.fromEntries(
+          Object.entries(parsed).filter(([, isHidden]) => isHidden === true),
+        ) as Record<string, boolean>;
         setHiddenColumns(
-          Object.fromEntries(
-            Object.entries(parsed).filter(([, isHidden]) => isHidden === true),
-          ) as Record<string, boolean>,
+          Object.keys(storedHiddenColumns).length > 0
+            ? storedHiddenColumns
+            : trainerView
+              ? {}
+              : DEFAULT_HIDDEN_COLUMNS,
         );
       } else {
-        setHiddenColumns({});
+        setHiddenColumns(trainerView ? {} : DEFAULT_HIDDEN_COLUMNS);
       }
     } catch (error) {
       console.warn("Unable to restore trial table column choices:", error);
@@ -122,46 +141,48 @@ export function DesktopTable({
   }, [hiddenColumns, columnVisibilityStorageKey]);
 
   const columns = [
-        "number",
-        "student",
-        ...(showContact ? ["contact"] : []),
-        "program",
-        "trialSlot",
-        "enquiryRemark",
-        "referralSource",
-        "location",
-        "visitOption",
-        "mode",
-        "trialStatus",
-        ...(hasShowRows ? ["counsellorRemark"] : []),
-        "leadTemp",
-        "nextFollowUp",
-        "leadOutcome",
-        "closeRemark",
-        ...(!trainerView && !marketingView && (canModify || canDelete) ? ["actions"] : []),
-      ];
+    "number",
+    "student",
+    ...(showContact && !trainerView ? ["contact"] : []),
+    "program",
+    "mode",
+    "trialSlot",
+    "enquiryRemark",
+    "referralSource",
+    "location",
+    "visitOption",
+    "trialStatus",
+    ...(hasShowRows ? ["counsellorRemark"] : []),
+    "leadTemp",
+    "nextFollowUp",
+    "leadOutcome",
+    "closeRemark",
+    ...(!trainerView && !marketingView && (canModify || canDelete)
+      ? ["actions"]
+      : []),
+  ];
   const columnLabels: Record<string, string> = {
     contact: "Contact",
     program: "Program of interest",
     trialSlot: "Trial Slot",
     enquiryRemark: "Enquiry Remark",
     referralSource: "Heard About Us",
-    location: "Location",
+    location: "Center",
     visitOption: "Visit Option",
-    mode: "Mode",
-    trialStatus: "Trial Status",
+    mode: "Type",
+    trialStatus: "Status",
     counsellorRemark: "Counsellor Remark",
-    leadTemp: "Lead Temp",
+    leadTemp: "Temp",
     nextFollowUp: "Next Follow-up",
-    leadOutcome: "Lead Outcome",
+    leadOutcome: "Outcome",
     closeRemark: "Lead Outcome Remark",
   };
   const fixedColumns = new Set(["number", "student", "actions"]);
   const visibleColumnCount = columns.filter((column) => !hiddenColumns[column]).length;
   const hiddenColumnStyles = columns
-    .map((column, index) =>
+    .map((column) =>
       hiddenColumns[column]
-        ? `.trial-registrations-table > thead > tr > :nth-child(${index + 1}), .trial-registrations-table > tbody > tr:not(.timeline-row) > :nth-child(${index + 1}) { display: none !important; }`
+        ? `.trial-registrations-table [data-column="${column}"] { display: none !important; }`
         : "",
     )
     .join("\n");
@@ -211,8 +232,12 @@ export function DesktopTable({
 
   return (
     <div className="hidden w-full md:block">
-      <details ref={columnsMenuRef} className="relative mb-2 flex justify-end">
-          <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-600 shadow-sm hover:border-stone-300 hover:text-red-700">
+      <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-stone-200 bg-stone-100/70 p-2">
+        <div className="mr-auto flex flex-wrap items-center gap-2">
+          {toolbarContent}
+        </div>
+        <details ref={columnsMenuRef} className="relative">
+          <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-600 shadow-sm hover:border-stone-300 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40">
             <Eye aria-hidden className="h-4 w-4" />
             Columns
           </summary>
@@ -242,10 +267,10 @@ export function DesktopTable({
               </label>
             ))}
           </div>
-      </details>
+        </details>
+      </div>
       {hiddenColumnStyles && <style>{hiddenColumnStyles}</style>}
       <div className="max-h-[70vh] overflow-y-auto overscroll-contain rounded-2xl border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_16px_-4px_rgba(0,0,0,0.06)]">
-        {/* Top mirrored scrollbar */}
         <div
           ref={topScrollRef}
           onScroll={() => syncScroll("top")}
@@ -265,29 +290,28 @@ export function DesktopTable({
           <Table
             ref={tableRef}
             containerClassName="!overflow-visible"
-            className={`trial-registrations-table ${trainerView ? "min-w-[780px]" : marketingView ? "min-w-[1050px]" : "min-w-[1380px]"} text-sm [&_td]:px-3 [&_td]:py-3 [&_td]:align-middle [&_td]:text-sm [&_td_*]:text-sm [&_th]:h-11 [&_th]:px-3 [&_tbody_tr]:border-stone-100 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-stone-50/80`}
+            className={`trial-registrations-table ${trainerView ? "min-w-[780px]" : marketingView ? "min-w-[1050px]" : "min-w-[1380px]"} text-sm [&_td]:px-3 ${density === "compact" ? "[&_td]:py-2" : "[&_td]:py-2.5"} [&_td]:align-middle [&_td]:text-sm [&_td_*]:text-sm [&_th]:h-11 [&_th]:px-3 [&_tbody_tr]:border-stone-100 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-stone-50/80`}
           >
-            <TableHeader className="bg-stone-50 [&_tr]:border-b [&_tr]:border-stone-200">
+            <TableHeader className="bg-stone-50 [&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_tr]:border-b [&_tr]:border-stone-200">
               <TableRow className="hover:bg-transparent">
-                <TableHead className={NUMBER_TH}>#</TableHead>
+                <TableHead data-column="number" className={NUMBER_TH}>#</TableHead>
                 <>
                     <SortableHead
-                      label="Student"
+                      label="Name"
                       field="studentName"
                       active={sortField}
                       dir={sortDir}
                       onClick={onToggleSort}
                       className={STICKY_TH}
+                      column="student"
                     />
-
-                    {showContact && (
-                  <TableHead className={`${TH} w-[300px] min-w-[300px] max-w-[300px]`}>
+                {showContact && !trainerView && (
+                  <TableHead data-column="contact" className={`${TH} w-[300px] min-w-[300px] max-w-[300px]`}>
                     Contact
                   </TableHead>
-                    )}
-
-                    <TableHead className={TH}>Program of interest</TableHead>
-
+                )}
+                <TableHead data-column="program" className={TH}>Program of interest</TableHead>
+                <TableHead data-column="mode" className={TH}>Type</TableHead>
                 <SortableHead
                   label="Trial Slot"
                   field="trialDate"
@@ -295,34 +319,30 @@ export function DesktopTable({
                   dir={sortDir}
                   onClick={onToggleSort}
                   className={TH}
+                  column="trialSlot"
                 />
-
-                <TableHead className={TH}>Enquiry Remark</TableHead>
+                <TableHead data-column="enquiryRemark" className={TH}>Enquiry Remark</TableHead>
                 <TableHead
+                  data-column="referralSource"
                   className={`${TH} w-10 min-w-10 max-w-10 px-2 text-center`}
                   aria-label="Heard About Us"
                   title="Heard About Us"
                 >
                   <Megaphone aria-hidden className="mx-auto h-4 w-4" />
                 </TableHead>
-                <TableHead className={TH}>Location</TableHead>
-                <TableHead className={TH}>Visit Option</TableHead>
-                <TableHead className={TH}>Mode</TableHead>
-                <TableHead className={TH}>Trial Status</TableHead>
-
+                <TableHead data-column="location" className={TH}>Center</TableHead>
+                <TableHead data-column="visitOption" className={TH}>Visit Option</TableHead>
+                <TableHead data-column="trialStatus" className={TH}>Status</TableHead>
                 {hasShowRows && (
-                  <TableHead className={TH}>Counsellor Remark</TableHead>
+                  <TableHead data-column="counsellorRemark" className={TH}>Counsellor Remark</TableHead>
                 )}
-
-                <TableHead className={TH}>Lead Temp</TableHead>
-                <TableHead className={TH}>Next Follow-up</TableHead>
-                <TableHead className={TH}>Lead Outcome</TableHead>
-
-                <TableHead className={TH}>Lead Outcome Remark</TableHead>
-
-                    {!trainerView && !marketingView && (canModify || canDelete) && (
-                      <TableHead className={`${TH} text-right`}>Actions</TableHead>
-                    )}
+                <TableHead data-column="leadTemp" className={TH}>Temp</TableHead>
+                <TableHead data-column="nextFollowUp" className={TH}>Next Follow-up</TableHead>
+                <TableHead data-column="leadOutcome" className={TH}>Outcome</TableHead>
+                <TableHead data-column="closeRemark" className={TH}>Lead Outcome Remark</TableHead>
+                {!trainerView && !marketingView && (canModify || canDelete) && (
+                  <TableHead data-column="actions" className={`${TH} text-right`}>Actions</TableHead>
+                )}
                 </>
               </TableRow>
             </TableHeader>

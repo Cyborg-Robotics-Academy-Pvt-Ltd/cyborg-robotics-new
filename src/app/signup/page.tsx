@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { auth, db } from "@/lib/firebase";
+import { clearServerAuthSession } from "@/lib/server-auth-session";
 import {
   createUserWithEmailAndPassword,
   updateProfile,
@@ -125,6 +126,7 @@ const SignUpPage = () => {
     }
 
     try {
+      await clearServerAuthSession();
       await auth.signOut();
     } catch (error) {
       console.error("Sign-out error:", error);

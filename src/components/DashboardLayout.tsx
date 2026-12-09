@@ -15,6 +15,7 @@ import logo from "../../public/assets/logo1.png";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
+import { clearServerAuthSession } from "@/lib/server-auth-session";
 import {
   collection,
   doc,
@@ -44,6 +45,7 @@ import { useAuth } from "@/lib/auth-context";
 import {
   DEFAULT_PROFILE_IMAGE,
   getProfileImageUrl,
+  getProfileImageThumbnailUrl,
 } from "@/lib/profile-image-url";
 
 type Role = "admin" | "trainer" | "student" | "sales" | "marketing";
@@ -402,6 +404,7 @@ export default function DashboardLayout({
         throw new Error("Firebase Auth is not initialized.");
       }
 
+      await clearServerAuthSession();
       await signOut(auth);
       if (typeof window !== "undefined") {
         localStorage.removeItem("userRole");
@@ -568,6 +571,13 @@ export default function DashboardLayout({
                                     <Link
                                       key={child.href}
                                       href={child.href}
+                                      prefetch={
+                                        child.href === "/admin-dashboard/trial-availability" ||
+                                        child.href === "/enquire-form" ||
+                                        child.href === "/admin-dashboard/assign-trainer"
+                                          ? false
+                                          : undefined
+                                      }
                                       onClick={() => setHoveredGroup(null)}
                                       className={cn(
                                         "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors hover:bg-red-50 hover:text-[#B13133]",
@@ -613,7 +623,7 @@ export default function DashboardLayout({
                   <div className="flex items-center justify-center gap-2">
                     {profileImage ? (
                       <Image
-                        src={profileImage}
+                        src={getProfileImageThumbnailUrl(profileImage, 28)}
                         className="h-7 w-7 shrink-0 rounded-full object-cover"
                         width={28}
                         height={28}
@@ -651,7 +661,7 @@ export default function DashboardLayout({
                       <div className="flex items-center gap-3">
                         {profileImage ? (
                           <Image
-                            src={profileImage}
+                            src={getProfileImageThumbnailUrl(profileImage, 48)}
                             className="h-12 w-12 rounded-full border-2 border-white object-cover"
                             width={48}
                             height={48}
@@ -734,7 +744,7 @@ export default function DashboardLayout({
                 >
                   {profileImage ? (
                     <Image
-                      src={profileImage}
+                      src={getProfileImageThumbnailUrl(profileImage, 32)}
                       className="h-8 w-8 rounded-full object-cover"
                       width={32}
                       height={32}

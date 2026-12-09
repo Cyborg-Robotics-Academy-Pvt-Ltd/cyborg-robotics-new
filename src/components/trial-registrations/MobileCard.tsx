@@ -5,7 +5,12 @@ import {
   Calendar,
   CalendarClock,
   CalendarPlus,
+  Ban,
   Check,
+  CheckCircle2,
+  CircleDot,
+  CircleX,
+  Clock3,
   Flag,
   Globe,
   History,
@@ -41,19 +46,35 @@ import {
   formatTrialTime,
   formatYMDDisplay,
   getDisplayLocation,
-  isEnquiryFromToday,
   getLocationType,
   initials,
   leadOutcomeStyle,
   leadTempStyle,
   statusStyle,
+  statusLabel,
 } from "@/app/enquire-form/utils";
 import { TrialRegistration } from "@/app/enquire-form/types";
 import { StudentTimelineStrip } from "./StudentTimelineStrip";
 
+const STATUS_ICONS = {
+  booked: CalendarClock,
+  show: CheckCircle2,
+  "no-show": CircleX,
+  reschedule: Clock3,
+  cancelled: Ban,
+};
+const OUTCOME_ICONS = {
+  opened: CircleDot,
+  closed: CircleX,
+  joined: CheckCircle2,
+  nurture: Thermometer,
+  later: Clock3,
+};
+
 type Props = {
   registration: TrialRegistration;
   canModify: boolean;
+  density: "comfortable" | "compact";
   trainerView: boolean;
   marketingView: boolean;
   showContact: boolean;
@@ -77,6 +98,7 @@ type Props = {
 export function MobileCard({
   registration,
   canModify,
+  density,
   trainerView,
   marketingView,
   showContact,
@@ -107,6 +129,9 @@ export function MobileCard({
   const [sendingTrialEmail, setSendingTrialEmail] = useState(false);
 
   const status = statusStyle(registration.status || "booked");
+  const hasTrialSlot = Boolean(registration.trialDate && registration.trialTime);
+  const displayedStatus = hasTrialSlot ? registration.status || "" : "";
+  const StatusIcon = STATUS_ICONS[registration.status as keyof typeof STATUS_ICONS] ?? CircleDot;
   const temp = leadTempStyle(registration.leadTemp);
   const outcome = leadOutcomeStyle(registration.leadOutcome);
 
@@ -150,7 +175,7 @@ export function MobileCard({
   };
 
   return (
-    <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+    <div className={`rounded-xl border border-stone-200 bg-white ${density === "compact" ? "p-3" : "p-4"} shadow-sm`}>
       {/* HEADER */}
 
       <div className="flex items-start justify-between gap-3">
@@ -166,19 +191,6 @@ export function MobileCard({
           <div>
             <p className="flex flex-wrap items-center gap-2 font-medium text-stone-900">
               {registration.studentName}
-              {registration.isDuplicate && (
-                <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
-                  Duplicate
-                </span>
-              )}
-              {isEnquiryFromToday(
-                registration.createdAt,
-                registration.dateOfRegistration,
-              ) && (
-                <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                  New
-                </span>
-              )}
             </p>
             <p className="text-xs text-stone-400">Age {registration.age}</p>
             {registration.createdAt > 0 && (
@@ -189,21 +201,21 @@ export function MobileCard({
                 })}
               </p>
             )}
-          </div>
-        </div>
-
-        <div className="flex gap-1">
             <button
               type="button"
               onClick={() => onTimelineToggle(registration.id)}
               aria-expanded={timelineOpen}
               aria-label={`${timelineOpen ? "Hide" : "View"} ${registration.studentName}'s timeline`}
               title="Student timeline"
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-red-600"
+              className="mt-1 inline-flex items-center gap-1 rounded-md py-0.5 text-xs font-medium text-stone-600 hover:text-red-600"
             >
-              <History className="h-4 w-4" />
+              <History className="h-3.5 w-3.5" />
               Timeline
             </button>
+          </div>
+        </div>
+
+        <div className="flex gap-1">
             {canModify && !marketingView && (
               <button
                 type="button"
@@ -251,7 +263,7 @@ export function MobileCard({
         </p>
 
         <Select
-          value={registration.status || "__blank__"}
+          value={displayedStatus || "__blank__"}
           onValueChange={(value) => onStatusChange(registration.id, value === "__blank__" ? "" : value)}
           disabled={!canModify}
         >
@@ -259,22 +271,33 @@ export function MobileCard({
             aria-label={`Trial status for ${registration.studentName}`}
             className={cn(
               "h-9 w-full border-stone-200 bg-stone-50",
-              status.text,
+              hasTrialSlot ? status.text : "text-stone-400",
             )}
           >
             <div className="flex items-center gap-2">
-              {registration.status && (
-                <span className={cn("h-2 w-2 rounded-full", status.dot)} />
-              )}
-              <SelectValue>{registration.status ? undefined : ""}</SelectValue>
+              {hasTrialSlot && <StatusIcon aria-hidden className="h-4 w-4 shrink-0" />}
+              <SelectValue>
+                {displayedStatus ? statusLabel(displayedStatus) : "Not booked"}
+              </SelectValue>
             </div>
           </SelectTrigger>
 
           <SelectContent>
-            <SelectItem value="__blank__">Clear status</SelectItem>
+            <SelectItem value="__blank__">
+              <span className="flex items-center gap-2">
+                <X aria-hidden className="h-3.5 w-3.5 text-stone-400" />
+                Clear status
+              </span>
+            </SelectItem>
             {STATUS_OPTIONS.map((option) => (
               <SelectItem key={option.value} value={option.value}>
-                {option.label}
+                <span className="flex items-center gap-2">
+                  {(() => {
+                    const OptionIcon = STATUS_ICONS[option.value as keyof typeof STATUS_ICONS] ?? CircleDot;
+                    return <OptionIcon aria-hidden className={cn("h-3.5 w-3.5", statusStyle(option.value).text)} />;
+                  })()}
+                  {option.label}
+                </span>
               </SelectItem>
             ))}
           </SelectContent>
@@ -422,17 +445,22 @@ export function MobileCard({
               )}
             >
               <div className="flex items-center gap-1.5">
-                <Flag className="h-3.5 w-3.5" />
                 <SelectValue placeholder="Lead Outcome" />
               </div>
             </SelectTrigger>
 
             <SelectContent>
-              {LEAD_OUTCOME_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
+              {LEAD_OUTCOME_OPTIONS.map((option) => {
+                const OptionIcon = OUTCOME_ICONS[option.value as keyof typeof OUTCOME_ICONS] ?? Flag;
+                return (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="flex items-center gap-2">
+                      <OptionIcon aria-hidden className={cn("h-3.5 w-3.5", leadOutcomeStyle(option.value).text)} />
+                      {option.label}
+                    </span>
+                  </SelectItem>
+                );
+              })}
             </SelectContent>
           </Select>
         </div>

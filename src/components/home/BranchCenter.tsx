@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useState } from "react";
 import { Building2, MapPin, Navigation, Crown } from "lucide-react";
 
 const centers = [
@@ -42,6 +42,8 @@ const stats = [
 ];
 
 const BranchCenter = () => {
+  const [activeMap, setActiveMap] = useState<string | null>(null);
+
   return (
     <div className="bg-gradient-to-b from-slate-50 to-white py-6 px-4 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-4xl">
@@ -130,17 +132,28 @@ const BranchCenter = () => {
               }`}
             >
               {/* Map Container */}
-              <div className="relative">
-                <iframe
-                  src={center.mapEmbedUrl}
-                  width="100%"
-                  height={center.isHQ ? "160" : "160"}
-                  style={{ border: 0 }}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  title={`${center.name} Location`}
-                  className="w-full"
-                />
+              <div className="relative h-40 bg-slate-100">
+                {activeMap === center.name ? (
+                  <iframe
+                    src={center.mapEmbedUrl}
+                    width="100%"
+                    height="160"
+                    style={{ border: 0 }}
+                    referrerPolicy="no-referrer-when-downgrade"
+                    title={`${center.name} Location`}
+                    className="w-full"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveMap(center.name)}
+                    className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-100 to-slate-200 text-slate-700 transition-colors hover:from-slate-200 hover:to-slate-300"
+                    aria-label={`Load map for ${center.name}`}
+                  >
+                    <MapPin className="h-6 w-6 text-[#9F0712]" />
+                    <span className="text-sm font-semibold">Show map</span>
+                  </button>
+                )}
                 {center.isHQ && (
                   <div className="absolute top-2 right-2 bg-red-600 text-white px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-md">
                     <Crown className="h-4 w-4 fill-white" />

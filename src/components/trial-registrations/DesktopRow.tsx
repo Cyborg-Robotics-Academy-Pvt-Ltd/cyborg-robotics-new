@@ -7,7 +7,12 @@ import {
   Calendar,
   CalendarClock,
   CalendarPlus,
+  Ban,
   Check,
+  CheckCircle2,
+  CircleDot,
+  CircleX,
+  Clock3,
   Flag,
   Globe,
   Globe2,
@@ -15,6 +20,7 @@ import {
   Loader2,
   Mail,
   MapPin,
+  MoreHorizontal,
   Pencil,
   Phone,
   Radio,
@@ -46,13 +52,13 @@ import {
   formatTrialTime,
   formatYMDDisplay,
   getDisplayLocation,
-  isEnquiryFromToday,
   getLocationType,
   initials,
   leadOutcomeStyle,
   leadTempStyle,
   normalizeLocation,
   statusStyle,
+  statusLabel,
 } from "@/app/enquire-form/utils";
 
 import { TrialRegistration } from "@/app/enquire-form/types";
@@ -100,6 +106,20 @@ const selectTriggerBase = cn(
 
 /* Same colour as the header's sticky divider (stone-200) */
 const STICKY_DIVIDER = "shadow-[1px_0_0_0_#e7e5e4]";
+const STATUS_ICONS = {
+  booked: CalendarClock,
+  show: CheckCircle2,
+  "no-show": CircleX,
+  reschedule: Clock3,
+  cancelled: Ban,
+};
+const OUTCOME_ICONS = {
+  opened: CircleDot,
+  closed: CircleX,
+  joined: CheckCircle2,
+  nurture: Thermometer,
+  later: Clock3,
+};
 
 function ReferralSourceIcon({ source }: { source: string }) {
   const normalized = source.trim().toLocaleLowerCase();
@@ -364,6 +384,9 @@ function DesktopRowImpl({
   const timelineOpen = openTimelineId === id;
 
   const status = statusStyle(registration.status || "booked");
+  const hasTrialSlot = Boolean(registration.trialDate && registration.trialTime);
+  const displayedStatus = hasTrialSlot ? registration.status || "" : "";
+  const StatusIcon = STATUS_ICONS[registration.status as keyof typeof STATUS_ICONS] ?? CircleDot;
   const temp = leadTempStyle(registration.leadTemp);
   const outcome = leadOutcomeStyle(registration.leadOutcome);
 
@@ -423,8 +446,9 @@ function DesktopRowImpl({
       {/* STUDENT */}
 
       <TableCell
+        data-column="student"
         className={cn(
-          "sticky left-12 z-10 w-[300px] min-w-[300px] max-w-[300px] bg-white bg-clip-padding transition-colors group-hover:bg-[#fffcf8] group-focus-within:bg-[#fffcf8]",
+          "sticky left-12 z-10 w-[260px] min-w-[260px] max-w-[260px] bg-white bg-clip-padding transition-colors group-hover:bg-[#fffcf8] group-focus-within:bg-[#fffcf8]",
           STICKY_DIVIDER,
         )}
       >
@@ -435,40 +459,25 @@ function DesktopRowImpl({
           />
         )}
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <div
             aria-hidden
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#A81B1E] to-[#7a1215] text-xs font-semibold tracking-wide text-white shadow-sm ring-2 ring-white"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#A81B1E] text-[10px] font-semibold tracking-wide text-white"
           >
             {initials(registration.studentName)}
           </div>
 
           <div className="min-w-0">
-            <p className="flex min-w-0 items-center gap-2 font-semibold text-stone-900">
+            <p className="flex min-w-0 flex-nowrap items-center gap-x-1.5 overflow-hidden text-sm font-semibold text-stone-900">
               <span className="min-w-0 truncate" title={registration.studentName}>
                 {registration.studentName}
               </span>
-              {isEnquiryFromToday(
-                registration.createdAt,
-                registration.dateOfRegistration,
-              ) && (
-                <span className="inline-flex shrink-0 items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-inset ring-emerald-200">
-                  New
-                </span>
-              )}
-            </p>
-            {registration.isDuplicate && (
-              <p className="mt-1">
-                <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800 ring-1 ring-inset ring-amber-200">
-                  Duplicate
-                </span>
-              </p>
-            )}
-            <p className="mt-0.5 text-xs text-stone-500">
-              Age {registration.age}
+              <span className="shrink-0 text-[11px] font-normal text-stone-500">
+                Age {registration.age}
+              </span>
             </p>
             {hasCreatedAt && (
-              <p className="mt-0.5 text-xs text-stone-400 tabular-nums">
+              <p className="mt-0.5 text-[10px] leading-4 text-stone-400 tabular-nums">
                 {createdAt.toLocaleDateString("en-IN", { dateStyle: "medium" })}
                 {" · "}
                 {createdAt.toLocaleTimeString("en-IN", { timeStyle: "short" })}
@@ -479,9 +488,9 @@ function DesktopRowImpl({
               onClick={() => onTimelineToggle(id)}
               aria-expanded={timelineOpen}
               aria-label={`${timelineOpen ? "Hide" : "View"} ${registration.studentName}'s timeline`}
-              className={cn("mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs font-medium text-stone-500 transition-colors hover:bg-red-50 hover:text-red-700", focusRing)}
+              className="mt-0.5 inline-flex items-center gap-1 self-start rounded text-[10px] font-medium text-stone-500 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
             >
-              <History aria-hidden className="h-3.5 w-3.5" />
+              <History aria-hidden className="h-3 w-3" />
               {timelineOpen ? "Hide timeline" : "Timeline"}
             </button>
           </div>
@@ -491,7 +500,7 @@ function DesktopRowImpl({
       {/* CONTACT */}
 
       {showContact && !trainerView && (
-        <TableCell className="w-[300px] min-w-[300px] max-w-[300px]">
+        <TableCell data-column="contact" className="w-[300px] min-w-[300px] max-w-[300px]">
           <div className="flex flex-col gap-1.5 text-sm">
             <a
               href={`mailto:${registration.email}`}
@@ -526,10 +535,10 @@ function DesktopRowImpl({
 
       {/* PROGRAM OF INTEREST */}
 
-      <TableCell>
+      <TableCell data-column="program">
         {registration.programInterest ? (
           <span
-            className="inline-flex whitespace-nowrap rounded-md bg-stone-100 px-2 py-0.5 text-sm font-medium text-stone-700"
+            className="inline-flex whitespace-nowrap rounded-md bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700"
             title={registration.programInterest}
           >
             {registration.programInterest}
@@ -541,12 +550,32 @@ function DesktopRowImpl({
         )}
       </TableCell>
 
+      {/* MODE */}
+
+      <TableCell data-column="mode">
+        <div
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset",
+            locationType === "online"
+              ? "bg-blue-50 text-blue-700 ring-blue-200"
+              : "bg-red-50 text-red-700 ring-red-200",
+          )}
+        >
+          {locationType === "online" ? (
+            <Globe aria-hidden className="h-3.5 w-3.5" />
+          ) : (
+            <MapPin aria-hidden className="h-3.5 w-3.5" />
+          )}
+          {locationType === "online" ? "Online" : "Offline"}
+        </div>
+      </TableCell>
+
       {/* TRIAL SLOT */}
 
-      <TableCell>
+      <TableCell data-column="trialSlot">
         {registration.trialDate && registration.trialTime ? (
           <div className="flex flex-col items-start gap-1.5">
-            <div className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-100 bg-red-50 px-2.5 py-1 text-sm text-red-900">
+            <div className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-100 bg-red-50 px-2 py-1 text-xs text-red-900">
               <Calendar aria-hidden className="h-3.5 w-3.5 text-red-600" />
               <span className="font-medium">
                 {formatYMDDisplay(registration.trialDate)}
@@ -590,7 +619,7 @@ function DesktopRowImpl({
             type="button"
             onClick={() => onAddTrialSlot(registration)}
             className={cn(
-              "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-red-300 px-2.5 py-1 text-sm font-medium text-red-700 transition-colors hover:border-red-400 hover:bg-red-50",
+              "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-red-300 px-2 py-1 text-xs font-medium text-red-700 transition-colors hover:border-red-400 hover:bg-red-50",
               focusRing,
             )}
           >
@@ -604,7 +633,7 @@ function DesktopRowImpl({
 
       {/* ENQUIRY REMARK */}
 
-      <TableCell className="min-w-[220px] max-w-[320px]">
+      <TableCell data-column="enquiryRemark" className="min-w-[220px] max-w-[320px]">
         <p
           className={cn(
             "line-clamp-2 whitespace-normal text-sm",
@@ -625,6 +654,7 @@ function DesktopRowImpl({
       {/* REFERRAL SOURCE */}
 
       <TableCell
+        data-column="referralSource"
         className="!w-8 !min-w-8 !max-w-8 !px-1 text-center text-stone-700"
         title={registration.referralSource || "Not provided"}
         style={{ width: 32, minWidth: 32, maxWidth: 32 }}
@@ -646,7 +676,7 @@ function DesktopRowImpl({
 
       {/* LOCATION */}
 
-      <TableCell>
+      <TableCell data-column="location">
         <div className="flex items-center gap-2">
           <div
             aria-hidden
@@ -700,7 +730,7 @@ function DesktopRowImpl({
 
       {/* VISIT OPTION */}
 
-      <TableCell>
+      <TableCell data-column="visitOption">
         {registration.preferredCenter === "unable-to-visit-hq" ? (
           <div className="space-y-1.5">
             <p className="whitespace-nowrap text-sm font-medium text-red-700">
@@ -741,54 +771,42 @@ function DesktopRowImpl({
         )}
       </TableCell>
 
-      {/* MODE */}
-
-      <TableCell>
-        <div
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset",
-            locationType === "online"
-              ? "bg-blue-50 text-blue-700 ring-blue-200"
-              : "bg-red-50 text-red-700 ring-red-200",
-          )}
-        >
-          {locationType === "online" ? (
-            <Globe aria-hidden className="h-3.5 w-3.5" />
-          ) : (
-            <MapPin aria-hidden className="h-3.5 w-3.5" />
-          )}
-          {locationType === "online" ? "Online" : "Offline"}
-        </div>
-      </TableCell>
-
       {/* TRIAL STATUS */}
 
-      <TableCell>
+      <TableCell data-column="trialStatus">
         <Select
-          value={registration.status || "__blank__"}
+          value={displayedStatus || "__blank__"}
           onValueChange={(value) => onStatusChange(id, value === "__blank__" ? "" : value)}
           disabled={!canEditTable}
         >
           <SelectTrigger
             aria-label={`Trial status for ${registration.studentName}`}
-            className={cn(selectTriggerBase, "w-[145px]", status.text)}
+            className={cn(selectTriggerBase, "w-[145px]", hasTrialSlot ? status.text : "text-stone-400")}
           >
             <div className="flex items-center gap-1.5">
-              {registration.status && (
-                <span
-                  aria-hidden
-                  className={cn("h-2 w-2 rounded-full", status.dot)}
-                />
-              )}
-              <SelectValue>{registration.status ? undefined : ""}</SelectValue>
+              {hasTrialSlot && <StatusIcon aria-hidden className="h-3.5 w-3.5 shrink-0" />}
+              <SelectValue>
+                {displayedStatus ? statusLabel(displayedStatus) : "Not booked"}
+              </SelectValue>
             </div>
           </SelectTrigger>
 
           <SelectContent>
-            <SelectItem value="__blank__">Clear status</SelectItem>
+            <SelectItem value="__blank__">
+              <span className="flex items-center gap-2">
+                <X aria-hidden className="h-3.5 w-3.5 text-stone-400" />
+                Clear status
+              </span>
+            </SelectItem>
             {STATUS_OPTIONS.map((option) => (
               <SelectItem key={option.value} value={option.value}>
-                {option.label}
+                <span className="flex items-center gap-2">
+                  {(() => {
+                    const OptionIcon = STATUS_ICONS[option.value as keyof typeof STATUS_ICONS] ?? CircleDot;
+                    return <OptionIcon aria-hidden className={cn("h-3.5 w-3.5", statusStyle(option.value).text)} />;
+                  })()}
+                  {option.label}
+                </span>
               </SelectItem>
             ))}
           </SelectContent>
@@ -799,7 +817,7 @@ function DesktopRowImpl({
           is "show"; cell content only when THIS row is "show" */}
 
       {hasShowRows && (
-        <TableCell className="min-w-[200px]">
+        <TableCell data-column="counsellorRemark" className="min-w-[200px]">
           {isShow ? (
             <InlineRemark
               value={registration.counsellorRemark || ""}
@@ -819,7 +837,7 @@ function DesktopRowImpl({
 
       {/* LEAD TEMP */}
 
-      <TableCell>
+      <TableCell data-column="leadTemp">
         <Select
           value={registration.leadTemp ?? ""}
           onValueChange={(value) => onLeadTempChange(id, value)}
@@ -847,7 +865,7 @@ function DesktopRowImpl({
 
       {/* NEXT FOLLOW-UP */} 
 
-      <TableCell>
+      <TableCell data-column="nextFollowUp">
         <button
           type="button"
           onClick={() => onFollowUpClick(registration)}
@@ -897,7 +915,7 @@ function DesktopRowImpl({
 
       {/* LEAD OUTCOME */}
 
-      <TableCell>
+      <TableCell data-column="leadOutcome">
         <Select
           value={registration.leadOutcome ?? ""}
           onValueChange={(value) => onLeadOutcomeChange(id, value)}
@@ -908,22 +926,27 @@ function DesktopRowImpl({
             className={cn(selectTriggerBase, "w-[130px]", outcome.text)}
           >
             <div className="flex items-center gap-1.5">
-              <Flag aria-hidden className="h-3.5 w-3.5" />
               <SelectValue placeholder="Lead outcome" />
             </div>
           </SelectTrigger>
 
           <SelectContent>
-            {LEAD_OUTCOME_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
+            {LEAD_OUTCOME_OPTIONS.map((option) => {
+              const OptionIcon = OUTCOME_ICONS[option.value as keyof typeof OUTCOME_ICONS] ?? Flag;
+              return (
+                <SelectItem key={option.value} value={option.value}>
+                  <span className="flex items-center gap-2">
+                    <OptionIcon aria-hidden className={cn("h-3.5 w-3.5", leadOutcomeStyle(option.value).text)} />
+                    {option.label}
+                  </span>
+                </SelectItem>
+              );
+            })}
           </SelectContent>
         </Select>
       </TableCell>
 
-      <TableCell className="min-w-[200px]">
+      <TableCell data-column="closeRemark" className="min-w-[200px]">
         <InlineRemark
           value={registration.closeRemark || ""}
           label="Lead outcome remark"
@@ -937,8 +960,57 @@ function DesktopRowImpl({
       {/* ACTIONS */}
 
       {!trainerView && !marketingView && (canModify || canDelete) && (
-        <TableCell className="text-right">
-          <div className="flex items-center justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <TableCell data-column="actions" className="text-right">
+          <div className="flex items-center justify-end gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+            {showContact && registration.contactNumber && (
+              <a
+                href={phoneHref}
+                aria-label={`Call ${registration.studentName}`}
+                title="Call"
+                className={cn(
+                  "rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-emerald-50 hover:text-emerald-700",
+                  focusRing,
+                )}
+              >
+                <Phone aria-hidden className="h-4 w-4" />
+              </a>
+            )}
+            <details className="relative">
+              <summary
+                aria-label={`More actions for ${registration.studentName}`}
+                title="More actions"
+                className={cn(
+                  "list-none cursor-pointer rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 [&::-webkit-details-marker]:hidden",
+                  focusRing,
+                )}
+              >
+                <MoreHorizontal aria-hidden className="h-4 w-4" />
+              </summary>
+              <div className="absolute right-0 top-full z-40 mt-1 min-w-44 rounded-lg border border-stone-200 bg-white p-1 text-left shadow-lg">
+                {canAddTrialSlot && !trainerView && (
+                  <button
+                    type="button"
+                    onClick={() => onAddTrialSlot(registration)}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-stone-700 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                  >
+                    <CalendarPlus aria-hidden className="h-4 w-4" />
+                    {registration.trialDate && registration.trialTime
+                      ? "Reschedule trial slot"
+                      : "Add trial slot"}
+                  </button>
+                )}
+                {canModify && (
+                  <button
+                    type="button"
+                    onClick={() => onFollowUpClick(registration)}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-stone-700 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                  >
+                    <CalendarClock aria-hidden className="h-4 w-4" />
+                    Add follow-up
+                  </button>
+                )}
+              </div>
+            </details>
             {canModify && (
               <button
                 type="button"

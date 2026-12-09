@@ -118,6 +118,12 @@ const LoginPage = () => {
   useEffect(() => {
     if (authLoading) return;
     if (user && userRole) {
+      const requestedPath = new URLSearchParams(window.location.search).get("next");
+      if (requestedPath?.startsWith("/") && !requestedPath.startsWith("//")) {
+        router.replace(requestedPath);
+        return;
+      }
+
       switch (userRole) {
         case "student":
           router.push("/student-dashboard");
@@ -185,7 +191,17 @@ const LoginPage = () => {
       try {
         const auth = await authReady;
         if (!auth) throw new Error("Firebase Auth could not be initialized.");
-        await signInWithEmailAndPassword(auth, email, password);
+        const credential = await signInWithEmailAndPassword(auth, email, password);
+        const idToken = await credential.user.getIdToken();
+        const sessionResponse = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+        });
+        if (!sessionResponse.ok) {
+          await auth.signOut();
+          throw new Error("Could not start a secure server session. Please try again.");
+        }
       } catch (authError: unknown) {
         if (authError instanceof FirebaseError) {
           if (
@@ -231,7 +247,12 @@ const LoginPage = () => {
       localStorage.setItem("userRole", resolvedRole);
       // Publish the verified role immediately so the protected dashboard does
       // not race the context's Firestore role lookup after the route change.
-      router.replace(`/${resolvedRole}-dashboard`);
+      const requestedPath = new URLSearchParams(window.location.search).get("next");
+      const destination =
+        requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
+          ? requestedPath
+          : `/${resolvedRole}-dashboard`;
+      router.replace(destination);
 
       const RoleIcon = ROLE_META[resolvedRole].icon;
       toast.success(

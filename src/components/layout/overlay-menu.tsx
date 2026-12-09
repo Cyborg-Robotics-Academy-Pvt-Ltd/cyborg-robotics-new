@@ -59,6 +59,7 @@ import {
 } from "@/components/ui/accordion";
 import Image from "next/image";
 import { useAuth } from "@/lib/auth-context";
+import { clearServerAuthSession } from "@/lib/server-auth-session";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
@@ -490,6 +491,7 @@ export default function OverlayMenu({
         throw new Error("Firebase Auth is not initialized.");
       }
 
+      await clearServerAuthSession();
       await signOut(currentAuth);
       setIsOpen(false);
       router.push("/");

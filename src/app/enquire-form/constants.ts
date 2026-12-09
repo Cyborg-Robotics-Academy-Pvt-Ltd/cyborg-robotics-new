@@ -42,9 +42,11 @@ export const STATUS_FILTER_OPTIONS = [
 ];
 
 export const STATUS_STYLES: Record<string, { dot: string; text: string }> = {
+  "": { dot: "bg-slate-400", text: "text-slate-600" },
+  "not-booked": { dot: "bg-slate-400", text: "text-slate-600" },
   booked: { dot: "bg-blue-500", text: "text-blue-700" },
   show: { dot: "bg-emerald-500", text: "text-emerald-700" },
-  "no-show": { dot: "bg-stone-400", text: "text-stone-500" },
+  "no-show": { dot: "bg-red-500", text: "text-red-700" },
   reschedule: { dot: "bg-amber-500", text: "text-amber-700" },
   cancelled: { dot: "bg-red-500", text: "text-red-700" },
 };

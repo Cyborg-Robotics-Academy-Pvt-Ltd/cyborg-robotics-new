@@ -232,6 +232,7 @@ export function initials(name: string) {
 ========================================================= */
 
 export function statusLabel(value?: string) {
+  if (!value || value === "incomplete" || value === "not-booked") return "Not booked";
   return STATUS_OPTIONS.find((o) => o.value === value)?.label ?? "Booked";
 }
 

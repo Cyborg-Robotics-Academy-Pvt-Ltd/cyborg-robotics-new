@@ -193,6 +193,13 @@ const SidebarLinkComponent = ({
     >
       <Link
         href={link.href}
+        prefetch={
+          link.href === "/admin-dashboard/trial-availability" ||
+          link.href === "/enquire-form" ||
+          link.href === "/admin-dashboard/assign-trainer"
+            ? false
+            : undefined
+        }
         className={cn(
           "relative flex items-center group/sidebar py-2 ",
           open ? "justify-start gap-2 pl-3" : "justify-center gap-0 pl-0",

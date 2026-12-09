@@ -1049,6 +1049,9 @@ export default function Page({ params }: { params: Promise<{ prn: string }> }) {
                         alt={studentDisplayName}
                         width={96}
                         height={96}
+                        unoptimized
+                        loading="lazy"
+                        sizes="96px"
                         className="h-full w-full object-cover"
                         onError={(e) => {
                           const target = e.target as HTMLImageElement;

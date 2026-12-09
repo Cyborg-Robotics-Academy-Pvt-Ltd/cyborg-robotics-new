@@ -12,7 +12,7 @@ export default function robots(): MetadataRoute.Robots {
         "/trainer-dashboard/",
         "/sales-dashboard/",
         "/marketing-dashboard/",
-        "/student-list/",
+        "/student-list",
         "/user-profile/",
         "/payment/",
         "/create-user/",
