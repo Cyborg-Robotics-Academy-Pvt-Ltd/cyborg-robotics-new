@@ -32,6 +32,7 @@ import {
   UserCog,
   UserCheck,
   Camera,
+  Eye,
   Loader2,
   RefreshCw,
   ChevronUp,
@@ -406,7 +407,9 @@ const AccessControlPageContent = () => {
   const [editModalUser, setEditModalUser] = useState<UserData | null>(null);
   const [editFormData, setEditFormData] = useState<Partial<UserData>>({});
   const [savingEdit, setSavingEdit] = useState(false);
-  const [sendingPasswordReset, setSendingPasswordReset] = useState(false);
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState("Pass@123456");
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   // Delete confirmation, replacing window.confirm with an in-app dialog.
   const [deleteTarget, setDeleteTarget] = useState<{
@@ -772,6 +775,8 @@ const AccessControlPageContent = () => {
   const handleCancelEdit = () => {
     setEditModalUser(null);
     setEditFormData({});
+    setNewPassword("Pass@123456");
+    setShowNewPassword(false);
   };
 
   const handleSaveChanges = async () => {
@@ -936,24 +941,31 @@ const AccessControlPageContent = () => {
   const handleStatusChange = (status: string) =>
     setEditFormData({ ...editFormData, status });
 
-  const handleSendPasswordReset = async () => {
-    const email = editFormData.email?.trim();
-    if (!email) {
-      alert("Add an email address before sending a password reset link.");
+  const handleUpdatePassword = async () => {
+    if (!editModalUser || newPassword.length < 6) {
+      alert("Enter a password with at least 6 characters.");
       return;
     }
     try {
-      setSendingPasswordReset(true);
-      const authInstance = await authReady;
-      if (!authInstance) throw new Error("Firebase Authentication is unavailable.");
-      const { sendPasswordResetEmail } = await import("firebase/auth");
-      await sendPasswordResetEmail(authInstance, email);
-      alert(`Password reset link sent to ${email}.`);
+      setUpdatingPassword(true);
+      if (!user) throw new Error("Not signed in");
+      const token = await user.getIdToken();
+      const response = await fetch("/api/admin/reset-user-password", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ userId: editModalUser.id, password: newPassword }),
+      });
+      if (!response.ok) throw new Error("Password update failed");
+      setNewPassword("Pass@123456");
+      alert("Password updated successfully.");
     } catch (error) {
-      console.error("Error sending password reset link:", error);
-      alert("Could not send the password reset link. Please check the email and try again.");
+      console.error("Error updating user password:", error);
+      alert("Could not update the password. Please try again.");
     } finally {
-      setSendingPasswordReset(false);
+      setUpdatingPassword(false);
     }
   };
 
@@ -1898,10 +1910,37 @@ const AccessControlPageContent = () => {
                       </select>
                     </div>
                   </div>
-                  <button type="button" onClick={() => void handleSendPasswordReset()} disabled={sendingPasswordReset || !editFormData.email?.trim()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50">
-                    {sendingPasswordReset ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
-                    {sendingPasswordReset ? "Sending reset link…" : "Send password reset link"}
-                  </button>
+                  <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    <label htmlFor="admin-new-password" className="block text-xs font-medium text-amber-900">
+                      Set a new password
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="admin-new-password"
+                        type={showNewPassword ? "text" : "password"}
+                        autoComplete="new-password"
+                        minLength={6}
+                        maxLength={128}
+                        value={newPassword}
+                        onChange={(event) => setNewPassword(event.target.value)}
+                        placeholder="At least 6 characters"
+                        className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500/30"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((visible) => !visible)}
+                        aria-label={showNewPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showNewPassword}
+                        className="inline-flex items-center justify-center rounded-lg border border-amber-200 bg-white px-3 text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                      >
+                        {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                      <button type="button" onClick={() => void handleUpdatePassword()} disabled={updatingPassword || newPassword.length < 6} className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-50">
+                        {updatingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
+                        Set password
+                      </button>
+                    </div>
+                  </div>
                 </>
               )}
             </div>
