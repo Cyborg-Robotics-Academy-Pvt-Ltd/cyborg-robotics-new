@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import { CODEFEST_COMPETITION } from "@/lib/codefest-registration-validation";
 import { readOrderId } from "@/lib/order-id-storage";
 import { getWhatsappCommunityInfo } from "@/lib/whatsapp-community";
 import { isTerminalPaymentStatus } from "@/lib/payment-status";
+import { track } from "@vercel/analytics";
 
 type PaymentStatus = {
   orderId: string;
@@ -53,6 +54,7 @@ export default function RegistrationSuccessClient() {
   const [payment, setPayment] = useState<PaymentStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [emailStatus, setEmailStatus] = useState<string | null>(null);
+  const trackedSuccessOrderRef = useRef<string | null>(null);
 
   useEffect(() => {
     const fromQuery = params.get("orderId") || params.get("order_id") || "";
@@ -202,6 +204,20 @@ export default function RegistrationSuccessClient() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [orderId, orderIdResolved]);
+
+  useEffect(() => {
+    if (
+      !orderId ||
+      payment?.status !== "SUCCESS" ||
+      trackedSuccessOrderRef.current === orderId
+    ) {
+      return;
+    }
+
+    trackedSuccessOrderRef.current = orderId;
+    track("registration_completed");
+    track("payment_successful");
+  }, [orderId, payment?.status]);
 
   useEffect(() => {
     if (!orderIdResolved) return;

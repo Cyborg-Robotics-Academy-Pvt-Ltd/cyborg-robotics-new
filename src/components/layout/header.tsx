@@ -8,15 +8,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronDown,
   ChevronRight,
-  LayoutDashboard,
-  LogOut,
   Search,
-  User,
-  User as UserProfile,
   X,
 } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
-import { signOut } from "firebase/auth";
 
 import OverlayMenu from "./overlay-menu";
 import HamburgerButton from "./hamburger-button";
@@ -27,8 +22,7 @@ import {
   DEFAULT_PROFILE_IMAGE,
   getProfileImageUrl,
 } from "@/lib/profile-image-url";
-import { auth, db } from "@/lib/firebase";
-import { clearServerAuthSession } from "@/lib/server-auth-session";
+import { db } from "@/lib/firebase";
 import { enhancedCourseData } from "@/data/enhancedCourseData";
 
 type SearchSuggestion = {
@@ -80,7 +74,6 @@ export default function Header() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showSearchPopup, setShowSearchPopup] = useState(false);
-  const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [openDesktopSubmenu, setOpenDesktopSubmenu] = useState<string | null>(
     null,
   );
@@ -91,8 +84,6 @@ export default function Header() {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchPopupRef = useRef<HTMLDivElement>(null);
-  const profileMenuRef = useRef<HTMLDivElement>(null);
-  const mobileProfileMenuRef = useRef<HTMLDivElement>(null);
   const lastScrollYRef = useRef(0);
   const router = useRouter();
   const pathname = usePathname();
@@ -227,23 +218,12 @@ export default function Header() {
 
   useEffect(() => {
     setIsMenuOpen(false);
-    setShowProfileMenu(false);
     setOpenDesktopSubmenu(null);
   }, [pathname]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
-      const clickedOutsideDesktopMenu =
-        !profileMenuRef.current || !profileMenuRef.current.contains(target);
-      const clickedOutsideMobileMenu =
-        !mobileProfileMenuRef.current ||
-        !mobileProfileMenuRef.current.contains(target);
-
-      if (clickedOutsideDesktopMenu && clickedOutsideMobileMenu) {
-        setShowProfileMenu(false);
-      }
-
       if (searchPopupRef.current && !searchPopupRef.current.contains(target)) {
         setShowSearchPopup(false);
         setShowSuggestions(false);
@@ -335,23 +315,6 @@ export default function Header() {
     router.push(`/all-courses/${suggestion.slug}`);
   };
 
-  const handleSignOut = async () => {
-    try {
-      const currentAuth = auth;
-      if (!currentAuth) {
-        throw new Error("Firebase Auth is not initialized.");
-      }
-
-      await clearServerAuthSession();
-      await signOut(currentAuth);
-      localStorage.removeItem("userRole");
-      setShowProfileMenu(false);
-      router.push("/");
-    } catch (error) {
-      console.error("Error signing out:", error);
-    }
-  };
-
   const scrollToSection = (sectionId: string) => {
     const element = document.getElementById(sectionId);
     if (!element) {
@@ -403,7 +366,7 @@ export default function Header() {
     return activeSection === id;
   };
 
-  const renderAuthMenu = (isMobile = false) => {
+  const renderAuthMenu = () => {
     if (loading) {
       return (
         <div className="h-9 w-24 animate-pulse rounded-full bg-gray-200" />
@@ -427,23 +390,17 @@ export default function Header() {
       );
     }
 
-    const menuRef = isMobile ? mobileProfileMenuRef : profileMenuRef;
-    const shortProfileLabel = profileName.split(" ")[0] || profileName;
-
     return (
-      <div className="relative" ref={menuRef}>
-        <button
-          type="button"
-          onClick={() => setShowProfileMenu((current) => !current)}
-          className={`group flex h-10 items-center gap-2 rounded-full px-1.5 pr-3 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+      <Link
+        href={`/${userRole}-dashboard`}
+        className={`flex h-10 items-center gap-2 rounded-full px-3 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
             isTransparentMode
               ? "bg-white/12 text-white hover:bg-white/18"
               : "bg-white/85 text-[#1a1a1a] shadow-[0_8px_24px_rgba(15,23,42,0.08)]"
           }`}
-          aria-label="Open account menu"
-          aria-expanded={showProfileMenu}
-          title={profileName}
-        >
+        aria-label="Go to dashboard"
+        title="Dashboard"
+      >
           <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-red-600 via-red-700 to-red-500 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
             {profileImage ? (
               <Image
@@ -459,59 +416,8 @@ export default function Header() {
               </span>
             )}
           </div>
-          {!isMobile && (
-            <span className="max-w-20 text-xs font-semibold">
-              {shortProfileLabel}
-            </span>
-          )}
-        </button>
-
-        <AnimatePresence>
-          {showProfileMenu && (
-            <motion.div
-              initial={{ opacity: 0, y: -8, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.98 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="absolute right-0 z-50 mt-3 w-56 overflow-hidden rounded-3xl border border-red-100 bg-white shadow-[0_18px_45px_rgba(15,23,42,0.14)]"
-            >
-              <div className="border-b border-red-50 bg-[linear-gradient(135deg,#991b1b,#dc2626,#f97316)] p-4 text-white">
-                <p className="truncate text-sm font-semibold">{profileName}</p>
-                <p className="mt-1 text-xs text-white/80">
-                  {(userRole?.charAt(0).toUpperCase() || "U") +
-                    (userRole?.slice(1) || "ser")}
-                </p>
-              </div>
-              <div className="p-2">
-                <Link
-                  href={`/${userRole}-dashboard`}
-                  className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-[#1a1a1a] transition hover:bg-red-50"
-                  onClick={() => setShowProfileMenu(false)}
-                >
-                  <LayoutDashboard className="h-4 w-4 text-red-700" />
-                  My Dashboard
-                </Link>
-                <Link
-                  href="/user-profile"
-                  className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-[#1a1a1a] transition hover:bg-red-50"
-                  onClick={() => setShowProfileMenu(false)}
-                >
-                  <User className="h-4 w-4 text-red-700" />
-                  My Profile
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-medium text-[#1a1a1a] transition hover:bg-red-50"
-                >
-                  <LogOut className="h-4 w-4 text-red-700" />
-                  Logout
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+          <span className="text-xs font-semibold">Dashboard</span>
+      </Link>
     );
   };
 

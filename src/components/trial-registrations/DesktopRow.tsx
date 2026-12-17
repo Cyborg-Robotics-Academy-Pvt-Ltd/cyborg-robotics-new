@@ -385,6 +385,10 @@ function DesktopRowImpl({
 
   const status = statusStyle(registration.status || "booked");
   const hasTrialSlot = Boolean(registration.trialDate && registration.trialTime);
+  const sessionType = registration.trialMode === "offline" ? "Offline" : "Online";
+  const whatsappMessage = hasTrialSlot
+    ? `Dear Parent,\n\nGreetings of the day!\n\nYour trial session at Cyborg Robotics Academy Pvt. Ltd. has been successfully booked and confirmed.\n\n*Booking Details:*\n\n- *Student Name:* ${registration.studentName}\n- *Age:* ${registration.age} Years\n- - *Date & Time:* ${formatYMDDisplay(registration.trialDate)} at ${formatTrialTime(registration.trialTime)}\n- *Session Type:* ${sessionType}\n\nWe look forward to welcoming you!\n\nIf you need any assistance or have questions before your session, please feel free to call us at *9175159292*.\n\nWith Gratitude,\n*Sales Team*`
+    : `Dear Parent,\n\nThank you for showing interest in CYBORG ROBOTICS ACADEMY PVT LTD!!!\n\nWe noticed that you have not booked the FREE trial session yet.\n\nWe would love to have ${registration.studentName} experience our hands-on robotics and coding classes!\n\nIf you have any questions about batches, age groups or schedules, please feel free to reply here or call us at 9175159292.\n\nWe’re happy to help you pick a convenient slot.\n\nWith Gratitude,\nSales Team!\nwww.cyborgrobotics.in`;
   const displayedStatus = hasTrialSlot ? registration.status || "" : "";
   const StatusIcon = STATUS_ICONS[registration.status as keyof typeof STATUS_ICONS] ?? CircleDot;
   const temp = leadTempStyle(registration.leadTemp);
@@ -432,7 +436,9 @@ function DesktopRowImpl({
     setSendingTrialEmail(false);
   };
 
-  const phoneHref = `tel:${registration.contactNumber.replace(/\s+/g, "")}`;
+  const whatsappNumber = registration.contactNumber.replace(/\D/g, "");
+  const whatsappPhone = whatsappNumber.length === 10 ? `91${whatsappNumber}` : whatsappNumber;
+  const phoneHref = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(whatsappMessage)}`;
 
   const timelineColSpan = visibleColumnCount;
   const canEditTable = canModify && !trainerView;
@@ -526,7 +532,7 @@ function DesktopRowImpl({
               )}
             >
               <Phone aria-hidden className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-              <span className="sr-only">Call </span>
+              <span className="sr-only">Message on WhatsApp </span>
               {registration.contactNumber}
             </a>
           </div>
@@ -731,10 +737,12 @@ function DesktopRowImpl({
       {/* VISIT OPTION */}
 
       <TableCell data-column="visitOption">
-        {registration.preferredCenter === "unable-to-visit-hq" ? (
+        {registration.preferredCenter ? (
           <div className="space-y-1.5">
-            <p className="whitespace-nowrap text-sm font-medium text-red-700">
-              Unable to visit HQ
+            <p className={`whitespace-nowrap text-sm font-medium ${registration.preferredCenter === "unable-to-visit-hq" ? "text-red-700" : "text-stone-700"}`}>
+              {registration.preferredCenter === "kalyani-nagar"
+                ? "Kalyani Nagar HQ trial"
+                : "Unable to visit HQ"}
             </p>
             <Select
               value={registration.salesSelectedCenter ?? "unselected"}
@@ -759,6 +767,7 @@ function DesktopRowImpl({
                     {center.name}
                   </SelectItem>
                 ))}
+                <SelectItem value="other">Other</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -965,8 +974,8 @@ function DesktopRowImpl({
             {showContact && registration.contactNumber && (
               <a
                 href={phoneHref}
-                aria-label={`Call ${registration.studentName}`}
-                title="Call"
+                aria-label={`Message ${registration.studentName} on WhatsApp`}
+                title="WhatsApp"
                 className={cn(
                   "rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-emerald-50 hover:text-emerald-700",
                   focusRing,

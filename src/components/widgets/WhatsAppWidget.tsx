@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
+import { track } from "@vercel/analytics";
 
 type WhatsAppWidgetProps = {
   phoneNumber?: string;
@@ -86,6 +87,11 @@ export default function WhatsAppWidget({
           <motion.a
             key={link.label}
             href={link.href}
+            onClick={() => {
+              if (link.label === "WhatsApp" && resolvedPhone) {
+                track("whatsapp_clicked", { location: "whatsapp_widget" });
+              }
+            }}
             aria-label={link.label}
             target="_blank"
             rel="noopener noreferrer"

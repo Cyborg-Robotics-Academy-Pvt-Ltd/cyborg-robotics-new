@@ -46,6 +46,7 @@ import { Input } from "@/components/ui/input";
 import Image from "next/image";
 import { getDefaultTrialSlots } from "@/lib/trial-availability";
 import type { TrialAvailabilityOverrides } from "@/lib/trial-availability";
+import { track } from "@vercel/analytics";
 
 /* -------------------------------------------------------------------------- */
 /* TYPES                                                                      */
@@ -799,6 +800,7 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
     if (open && !hasTrackedPopupOpenRef.current) {
       hasTrackedPopupOpenRef.current = true;
       trackFreeTrialPopupOpened();
+      track("free_trial_form_started");
     } else if (!open) {
       hasTrackedPopupOpenRef.current = false;
     }
@@ -1258,6 +1260,8 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
         throw new Error(data.message || "Could not save your details.");
       }
 
+      track("free_trial_details_submitted", { mode: trial });
+
       if (!leadId) trackMetaLead();
 
       if (data.id) {
@@ -1445,9 +1449,12 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
         throw new Error(data.message || "Registration failed.");
       }
 
-      if (!leadId) trackMetaLead();
-
       const bookingConfirmed = payload.status === "booked";
+      if (bookingConfirmed) {
+        track("free_trial_booking_completed", { mode: trial });
+      }
+
+      if (!leadId) trackMetaLead();
       const confirmationMessage = bookingConfirmed
         ? `Your free trial is booked for ${selectedDate!.toLocaleDateString("en-IN", {
             day: "numeric",
@@ -2645,6 +2652,7 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
                               onClick={() => {
                                 setSelectedTime(time);
                                 setNotice(null);
+                                track("free_trial_slot_selected", { mode: trial });
                               }}
                               aria-pressed={selectedTime === time}
                               className={`flex min-h-12 items-center justify-between rounded-xl border px-4 py-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 ${

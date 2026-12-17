@@ -684,7 +684,7 @@ export function MobileCard({
                 ? "Kalyani Nagar HQ trial"
                 : "Unable to visit HQ"}
             </span>
-            {registration.preferredCenter === "unable-to-visit-hq" && (
+            {registration.preferredCenter && (
               <Select
                 value={registration.salesSelectedCenter ?? "unselected"}
                 onValueChange={(value) =>
@@ -708,6 +708,7 @@ export function MobileCard({
                       {center.name}
                     </SelectItem>
                   ))}
+                  <SelectItem value="other">Other</SelectItem>
                 </SelectContent>
               </Select>
             )}

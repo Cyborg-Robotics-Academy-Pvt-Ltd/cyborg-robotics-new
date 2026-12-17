@@ -12,6 +12,7 @@ import Feature2 from "./Feature2";
 import WhoAreWe from "./WhoAreWe";
 import VisionSection from "./VisionSection";
 import BranchCenter from "./BranchCenter";
+import CyborgReviewsSection from "./CyborgReviewsSection";
 
 const GallerySection = dynamic(() => import("../gallery/GallerySection"), {
   ssr: false,
@@ -60,6 +61,7 @@ const HomePage: React.FC = () => {
       {/* Page Content */}
       <div className="bg-white text-black">
         <HeroSection />
+        <CyborgReviewsSection />
         <div>
           <Features />
         </div>
