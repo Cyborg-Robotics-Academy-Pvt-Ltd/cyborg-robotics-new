@@ -70,8 +70,6 @@ type Props = {
   onTrialDateChange: (value: string) => void;
   followUpDateFilter: string;
   onFollowUpDateChange: (value: string) => void;
-  duplicatesOnly: boolean;
-  onDuplicatesOnlyChange: (value: boolean) => void;
   onClearFilters: () => void;
 };
 
@@ -206,8 +204,6 @@ export function FilterBar({
   onTrialDateChange,
   followUpDateFilter,
   onFollowUpDateChange,
-  duplicatesOnly,
-  onDuplicatesOnlyChange,
   onClearFilters,
 }: Props) {
   const [searchDraft, setSearchDraft] = useState(searchTerm);
@@ -318,13 +314,6 @@ export function FilterBar({
           key: "follow-up-date",
           label: `Follow-up: ${formatYMDDisplay(followUpDateFilter)}`,
           remove: () => onFollowUpDateChange(""),
-        }]
-      : []),
-    ...(duplicatesOnly
-      ? [{
-          key: "duplicates",
-          label: "Duplicates only",
-          remove: () => onDuplicatesOnlyChange(false),
         }]
       : []),
   ];

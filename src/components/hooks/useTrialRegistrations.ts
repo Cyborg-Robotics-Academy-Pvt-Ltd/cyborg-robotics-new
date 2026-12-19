@@ -67,9 +67,7 @@ function startRegistrationFeed() {
     q,
     (snapshot) => {
       publishRegistrationFeed({
-        registrations: markDuplicateRegistrations(
-          snapshot.docs.map(mapRegistration),
-        ),
+        registrations: snapshot.docs.map(mapRegistration),
         loading: false,
         error: "",
       });
@@ -248,32 +246,6 @@ function mapRegistration(
   };
 }
 
-function markDuplicateRegistrations(
-  registrations: TrialRegistration[],
-): TrialRegistration[] {
-  const keysByRegistration = registrations.map((registration) => {
-    const digits = registration.contactNumber.replace(/\D/g, "");
-    const phone = digits.length > 10 ? digits.slice(-10) : digits;
-    const email = registration.email.trim().toLowerCase();
-    return [
-      ...(phone ? [`phone:${phone}`] : []),
-      ...(email ? [`email:${email}`] : []),
-    ];
-  });
-  const keyCounts = new Map<string, number>();
-
-  keysByRegistration.flat().forEach((key) => {
-    keyCounts.set(key, (keyCounts.get(key) ?? 0) + 1);
-  });
-
-  return registrations.map((registration, index) => ({
-    ...registration,
-    isDuplicate: keysByRegistration[index].some(
-      (key) => (keyCounts.get(key) ?? 0) > 1,
-    ),
-  }));
-}
-
 /**
  * Owns the Firestore round-trip for trial registrations.
  *
@@ -398,7 +370,7 @@ export function useTrialRegistrations(pagination?: {
             } else {
               pageCursors.current.delete(page + 1);
             }
-            setRegistrations(markDuplicateRegistrations(snapshot.docs.map(mapRegistration)));
+            setRegistrations(snapshot.docs.map(mapRegistration));
             setTotalCount((current) => current || snapshot.size);
             pageReady = true;
             finishLoading();
@@ -472,30 +444,76 @@ export function useTrialRegistrations(pagination?: {
     [],
   );
 
+  const patchRegistrationOptimistically = useCallback(
+    async (
+      id: string,
+      field: "status" | "salesSelectedCenter" | "leadTemp" | "leadOutcome",
+      value: string | null,
+      payload: Record<string, unknown>,
+    ) => {
+      const registration = registrations.find((item) => item.id === id);
+      if (!registration) {
+        await patchRegistration(id, payload);
+        return;
+      }
+
+      const previousValue = registration[field];
+      setRegistrations((current) =>
+        current.map((item) => item.id === id ? { ...item, [field]: value } : item),
+      );
+
+      try {
+        await patchRegistration(id, payload);
+      } catch (error) {
+        setRegistrations((current) =>
+          current.map((item) =>
+            item.id === id && item[field] === value
+              ? { ...item, [field]: previousValue }
+              : item,
+          ),
+        );
+        throw error;
+      }
+    },
+    [patchRegistration, registrations],
+  );
+
   /* STATUS */
 
   const updateStatus = useCallback(
     async (id: string, status: string) => {
       try {
-        await patchRegistration(id, { status });
+        await patchRegistrationOptimistically(
+          id,
+          "status",
+          status as TrialRegistration["status"],
+          { status },
+        );
       } catch (err) {
         console.error("Error updating status:", err);
-        alert("Failed to update status. Please try again.");
+        const studentName = registrations.find((item) => item.id === id)?.studentName || "Unknown student";
+        alert(`Failed to update status for ${studentName}. Please try again.`);
       }
     },
-    [patchRegistration],
+    [patchRegistrationOptimistically, registrations],
   );
 
   const updateSalesSelectedCenter = useCallback(
     async (id: string, center: string | null) => {
       try {
-        await patchRegistration(id, { salesSelectedCenter: center });
+        await patchRegistrationOptimistically(
+          id,
+          "salesSelectedCenter",
+          center,
+          { salesSelectedCenter: center },
+        );
       } catch (err) {
         console.error("Error updating selected enquiry center:", err);
-        alert("Failed to save the selected center. Please try again.");
+        const studentName = registrations.find((item) => item.id === id)?.studentName || "Unknown student";
+        alert(`Failed to save the selected center for ${studentName}. Please try again.`);
       }
     },
-    [patchRegistration],
+    [patchRegistrationOptimistically, registrations],
   );
 
   const rescheduleTrial = useCallback(
@@ -639,13 +657,19 @@ export function useTrialRegistrations(pagination?: {
   const updateLeadTemp = useCallback(
     async (id: string, leadTemp: string) => {
       try {
-        await patchRegistration(id, { leadTemp });
+        await patchRegistrationOptimistically(
+          id,
+          "leadTemp",
+          leadTemp as TrialRegistration["leadTemp"],
+          { leadTemp },
+        );
       } catch (err) {
         console.error("Error updating lead temperature:", err);
-        alert("Failed to update lead temperature. Please try again.");
+        const studentName = registrations.find((item) => item.id === id)?.studentName || "Unknown student";
+        alert(`Failed to update lead temperature for ${studentName}. Please try again.`);
       }
     },
-    [patchRegistration],
+    [patchRegistrationOptimistically, registrations],
   );
 
   /* LEAD OUTCOME */
@@ -653,13 +677,19 @@ export function useTrialRegistrations(pagination?: {
   const updateLeadOutcome = useCallback(
     async (id: string, leadOutcome: string) => {
       try {
-        await patchRegistration(id, { leadOutcome });
+        await patchRegistrationOptimistically(
+          id,
+          "leadOutcome",
+          leadOutcome as TrialRegistration["leadOutcome"],
+          { leadOutcome },
+        );
       } catch (err) {
         console.error("Error updating lead outcome:", err);
-        alert("Failed to update lead outcome. Please try again.");
+        const studentName = registrations.find((item) => item.id === id)?.studentName || "Unknown student";
+        alert(`Failed to update lead outcome for ${studentName}. Please try again.`);
       }
     },
-    [patchRegistration],
+    [patchRegistrationOptimistically, registrations],
   );
 
   /* CLOSE REMARK */

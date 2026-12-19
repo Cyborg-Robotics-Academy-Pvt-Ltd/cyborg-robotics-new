@@ -8,18 +8,21 @@ export const OFFLINE_CENTERS = [
   {
     id: "kalyani-nagar-pune",
     name: "Kalyani Nagar, Pune",
+    mapsLink: "https://maps.app.goo.gl/XwqE8E4gk5UoyESh7",
     keywords: ["kalyani nagar", "kalyani nagar pune", "kalyani"],
   },
 
   {
     id: "kharadi-pune",
     name: "Kharadi, Pune",
+    mapsLink: "https://maps.app.goo.gl/W7PiBLEPQn1XskLM6",
     keywords: ["kharadi", "kharadi pune"],
   },
 
   {
     id: "magarpatta-pune",
     name: "Magarpatta, Pune",
+    mapsLink: "https://maps.app.goo.gl/L2khHhBZWvbkeMyW6",
     keywords: ["magarpatta", "magarpatta pune", "magarpatta city"],
   },
 ];

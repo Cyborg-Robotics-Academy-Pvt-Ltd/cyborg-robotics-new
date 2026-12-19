@@ -130,6 +130,14 @@ export function MobileCard({
 
   const status = statusStyle(registration.status || "booked");
   const hasTrialSlot = Boolean(registration.trialDate && registration.trialTime);
+  const sessionType = registration.trialMode === "offline" ? "Offline" : "Online";
+  const bookedCenter = OFFLINE_CENTERS.find((center) => center.id === registration.locationId);
+  const whatsappMessage = hasTrialSlot
+    ? `Dear Parent,\n\nGreetings from Cyborg Robotics Academy! Your free trial session is booked and confirmed.\n\n*Booking Details*\n• *Student:* ${registration.studentName}\n• *Age:* ${registration.age} years\n• *Date & time:* ${formatYMDDisplay(registration.trialDate)} at ${formatTrialTime(registration.trialTime)}\n• *Session type:* ${sessionType}${sessionType === "Offline" && bookedCenter ? `\n• *Centre:* ${bookedCenter.name}\n\n📍 Find our centre here: ${bookedCenter.mapsLink}` : ""}\n\nWe look forward to welcoming you! For assistance, call us at *9175159292*.With gratitude,*Sales Team*`
+    : `Dear Parent,Thank you for showing interest in CYBORG ROBOTICS ACADEMY PVT LTD!!!We noticed that you have not booked the FREE trial session yet.\n\nWe would love to have ${registration.studentName} experience our hands-on robotics and coding classes! .If you have any questions about batches, age groups or schedules, please feel free to reply here or call us at 9175159292.\n\nWe’re happy to help you pick a convenient slot.\n\nWith Gratitude,\nSales Team!\nwww.cyborgrobotics.in`;
+  const whatsappNumber = registration.contactNumber.replace(/\D/g, "");
+  const whatsappPhone = whatsappNumber.length === 10 ? `91${whatsappNumber}` : whatsappNumber;
+  const phoneHref = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(whatsappMessage)}`;
   const displayedStatus = hasTrialSlot ? registration.status || "" : "";
   const StatusIcon = STATUS_ICONS[registration.status as keyof typeof STATUS_ICONS] ?? CircleDot;
   const temp = leadTempStyle(registration.leadTemp);
@@ -216,37 +224,36 @@ export function MobileCard({
         </div>
 
         <div className="flex gap-1">
-            {canModify && !marketingView && (
-              <button
-                type="button"
-                onClick={() => onEdit(registration)}
-                aria-label={`Edit ${registration.studentName}`}
-                className="rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-red-600"
-              >
-                <Pencil className="h-4 w-4" />
-              </button>
-            )}
+          {canModify && !marketingView && (
+            <button
+              type="button"
+              onClick={() => onEdit(registration)}
+              aria-label={`Edit ${registration.studentName}`}
+              className="rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-red-600"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          )}
 
-            {canDelete && !trainerView && (
-              <button
-                type="button"
-                onClick={() => onDelete(registration)}
-                aria-label={`Delete ${registration.studentName}`}
-                className="rounded-md p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-600"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            )}
+          {canDelete && !trainerView && (
+            <button
+              type="button"
+              onClick={() => onDelete(registration)}
+              aria-label={`Delete ${registration.studentName}`}
+              className="rounded-md p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-600"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </div>
 
       <div
         aria-hidden={!timelineOpen}
-        className={`grid overflow-hidden transition-[grid-template-rows,opacity,margin] duration-300 ease-in-out motion-reduce:transition-none ${
-          timelineOpen
-            ? "mt-3 grid-rows-[1fr] opacity-100"
-            : "mt-0 grid-rows-[0fr] opacity-0"
-        }`}
+        className={`grid overflow-hidden transition-[grid-template-rows,opacity,margin] duration-300 ease-in-out motion-reduce:transition-none ${timelineOpen
+          ? "mt-3 grid-rows-[1fr] opacity-100"
+          : "mt-0 grid-rows-[0fr] opacity-0"
+          }`}
       >
         <div className="min-h-0 overflow-hidden">
           <div className="rounded-lg border border-stone-200 bg-stone-50 p-2">
@@ -564,7 +571,7 @@ export function MobileCard({
             </a>
 
             <a
-              href={`tel:${registration.contactNumber}`}
+              href={phoneHref}
               className="flex items-center gap-2 hover:text-red-600"
             >
               <Phone className="h-4 w-4 shrink-0" />
@@ -587,27 +594,27 @@ export function MobileCard({
                 registration.trialMode === "online" &&
                 (registration.status === "booked" ||
                   registration.status === "reschedule") && (
-                registration.trialConfirmationEmailSentAt ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                    <Check aria-hidden className="h-3.5 w-3.5" />
-                    Meeting link sent
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void sendTrialEmail()}
-                    disabled={sendingTrialEmail || !registration.email}
-                    className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {sendingTrialEmail ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Mail className="h-3.5 w-3.5" />
-                    )}
-                    {sendingTrialEmail ? "Sending..." : "Send meeting link"}
-                  </button>
-                )
-              )}
+                  registration.trialConfirmationEmailSentAt ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                      <Check aria-hidden className="h-3.5 w-3.5" />
+                      Meeting link sent
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void sendTrialEmail()}
+                      disabled={sendingTrialEmail || !registration.email}
+                      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {sendingTrialEmail ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Mail className="h-3.5 w-3.5" />
+                      )}
+                      {sendingTrialEmail ? "Sending..." : "Send meeting link"}
+                    </button>
+                  )
+                )}
             </div>
           ) : canAddTrialSlot && !trainerView ? (
             <button

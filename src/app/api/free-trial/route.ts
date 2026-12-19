@@ -100,6 +100,28 @@ function normalizeCacheValue(value: string) {
     .replace(/\s+/g, "");
 }
 
+function normalizeStudentName(value: unknown) {
+  return getTrimmedString(value).toLowerCase().replace(/\s+/g, " ");
+}
+
+function normalizePhone(value: unknown) {
+  const digits = getTrimmedString(value).replace(/\D/g, "");
+  return digits.slice(-10);
+}
+
+async function findMatchingRegistration(studentName: string, phone: string) {
+  const nameKey = normalizeStudentName(studentName);
+  const phoneKey = normalizePhone(phone);
+  if (!nameKey || phoneKey.length !== 10) return null;
+
+  const snapshot = await getDocs(collection(db, "freeTrialRegistrations"));
+  return snapshot.docs.find((registration) => {
+    const data = registration.data();
+    return normalizeStudentName(data.studentName) === nameKey &&
+      normalizePhone(data.contactNumber ?? data.phone) === phoneKey;
+  }) ?? null;
+}
+
 function getNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
 
@@ -424,11 +446,8 @@ export async function POST(req: Request) {
       email,
     );
 
-    const alreadyEnquired =
-      await checkExistingEnquiry(
-        phone,
-        "",
-      );
+    const matchingRegistration = await findMatchingRegistration(core.studentName, core.contactNumber);
+    const alreadyEnquired = Boolean(matchingRegistration && matchingRegistration.data().status !== "incomplete");
 
     if (alreadyEnquired) {
       console.log(
@@ -498,13 +517,9 @@ export async function POST(req: Request) {
         );
       }
 
-      const registrationRef =
-        doc(
-          collection(
-            db,
-            "freeTrialRegistrations",
-          ),
-        );
+    const registrationRef = matchingRegistration
+      ? doc(db, "freeTrialRegistrations", matchingRegistration.id)
+      : doc(collection(db, "freeTrialRegistrations"));
 
       const registrationData = {
         ...core,
@@ -550,8 +565,7 @@ export async function POST(req: Request) {
         dateOfRegistration:
           today,
 
-        createdAt:
-          serverTimestamp(),
+        ...(matchingRegistration ? {} : { createdAt: serverTimestamp() }),
       };
 
       console.log(
@@ -562,10 +576,7 @@ export async function POST(req: Request) {
         },
       );
 
-      await setDoc(
-        registrationRef,
-        registrationData,
-      );
+      await setDoc(registrationRef, registrationData, { merge: Boolean(matchingRegistration) });
 
       /* -------------------------------------------------------------------- */
       /* CACHE USER AS ALREADY ENQUIRED                                      */
@@ -670,13 +681,9 @@ export async function POST(req: Request) {
     /* 7. REGISTRATION REF                                                    */
     /* ====================================================================== */
 
-    const registrationRef =
-      doc(
-        collection(
-          db,
-          "freeTrialRegistrations",
-        ),
-      );
+    const registrationRef = matchingRegistration
+      ? doc(db, "freeTrialRegistrations", matchingRegistration.id)
+      : doc(collection(db, "freeTrialRegistrations"));
 
     /* ====================================================================== */
     /* 8. REGISTRATION DATA                                                   */
@@ -728,8 +735,7 @@ export async function POST(req: Request) {
       dateOfRegistration:
         today,
 
-      createdAt:
-        serverTimestamp(),
+      ...(matchingRegistration ? {} : { createdAt: serverTimestamp() }),
     };
 
     console.log(

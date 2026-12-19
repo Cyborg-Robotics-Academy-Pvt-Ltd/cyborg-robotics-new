@@ -386,9 +386,10 @@ function DesktopRowImpl({
   const status = statusStyle(registration.status || "booked");
   const hasTrialSlot = Boolean(registration.trialDate && registration.trialTime);
   const sessionType = registration.trialMode === "offline" ? "Offline" : "Online";
+  const bookedCenter = OFFLINE_CENTERS.find((center) => center.id === registration.locationId);
   const whatsappMessage = hasTrialSlot
-    ? `Dear Parent,\n\nGreetings of the day!\n\nYour trial session at Cyborg Robotics Academy Pvt. Ltd. has been successfully booked and confirmed.\n\n*Booking Details:*\n\n- *Student Name:* ${registration.studentName}\n- *Age:* ${registration.age} Years\n- - *Date & Time:* ${formatYMDDisplay(registration.trialDate)} at ${formatTrialTime(registration.trialTime)}\n- *Session Type:* ${sessionType}\n\nWe look forward to welcoming you!\n\nIf you need any assistance or have questions before your session, please feel free to call us at *9175159292*.\n\nWith Gratitude,\n*Sales Team*`
-    : `Dear Parent,\n\nThank you for showing interest in CYBORG ROBOTICS ACADEMY PVT LTD!!!\n\nWe noticed that you have not booked the FREE trial session yet.\n\nWe would love to have ${registration.studentName} experience our hands-on robotics and coding classes!\n\nIf you have any questions about batches, age groups or schedules, please feel free to reply here or call us at 9175159292.\n\nWe’re happy to help you pick a convenient slot.\n\nWith Gratitude,\nSales Team!\nwww.cyborgrobotics.in`;
+    ? `Dear Parent,\n\nGreetings from Cyborg Robotics Academy! Your free trial session is booked and confirmed.\n\n*Booking Details*\n• *Student:* ${registration.studentName}\n• *Age:* ${registration.age} years\n• *Date & time:* ${formatYMDDisplay(registration.trialDate)} at ${formatTrialTime(registration.trialTime)}\n• *Session type:* ${sessionType}${sessionType === "Offline" && bookedCenter ? `\n• *Centre:* ${bookedCenter.name}\n\n📍 Find our centre here: ${bookedCenter.mapsLink}` : ""}\n\nWe look forward to welcoming you! For assistance, call us at *9175159292*.With gratitude,*Sales Team*`
+    : `Dear Parent,Thank you for showing interest in CYBORG ROBOTICS ACADEMY PVT LTD!!!We noticed that you have not booked the FREE trial session yet.\n\nWe would love to have ${registration.studentName} experience our hands-on robotics and coding classes! .If you have any questions about batches, age groups or schedules, please feel free to reply here or call us at 9175159292.\n\nWe’re happy to help you pick a convenient slot.With Gratitude Sales Team!. www.cyborgrobotics.in`;
   const displayedStatus = hasTrialSlot ? registration.status || "" : "";
   const StatusIcon = STATUS_ICONS[registration.status as keyof typeof STATUS_ICONS] ?? CircleDot;
   const temp = leadTempStyle(registration.leadTemp);
@@ -445,634 +446,634 @@ function DesktopRowImpl({
 
   return (
     <>
-    <TableRow className="group border-stone-100 transition-colors hover:bg-red-50/40 focus-within:bg-red-50/40">
-      <TableCell className="sticky left-0 z-20 w-12 min-w-12 max-w-12 bg-white bg-clip-padding text-center text-xs tabular-nums text-stone-500 shadow-[1px_0_0_0_#e7e5e4] group-hover:bg-[#fffcf8] group-focus-within:bg-[#fffcf8]">
-        {rowNumber}
-      </TableCell>
-      {/* STUDENT */}
-
-      <TableCell
-        data-column="student"
-        className={cn(
-          "sticky left-12 z-10 w-[260px] min-w-[260px] max-w-[260px] bg-white bg-clip-padding transition-colors group-hover:bg-[#fffcf8] group-focus-within:bg-[#fffcf8]",
-          STICKY_DIVIDER,
-        )}
-      >
-        {followUpTone === "overdue" && (
-          <span
-            aria-hidden
-            className="absolute inset-y-0 left-0 w-[3px] bg-red-500"
-          />
-        )}
-
-        <div className="flex items-center gap-2">
-          <div
-            aria-hidden
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#A81B1E] text-[10px] font-semibold tracking-wide text-white"
-          >
-            {initials(registration.studentName)}
-          </div>
-
-          <div className="min-w-0">
-            <p className="flex min-w-0 flex-nowrap items-center gap-x-1.5 overflow-hidden text-sm font-semibold text-stone-900">
-              <span className="min-w-0 truncate" title={registration.studentName}>
-                {registration.studentName}
-              </span>
-              <span className="shrink-0 text-[11px] font-normal text-stone-500">
-                Age {registration.age}
-              </span>
-            </p>
-            {hasCreatedAt && (
-              <p className="mt-0.5 text-[10px] leading-4 text-stone-400 tabular-nums">
-                {createdAt.toLocaleDateString("en-IN", { dateStyle: "medium" })}
-                {" · "}
-                {createdAt.toLocaleTimeString("en-IN", { timeStyle: "short" })}
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => onTimelineToggle(id)}
-              aria-expanded={timelineOpen}
-              aria-label={`${timelineOpen ? "Hide" : "View"} ${registration.studentName}'s timeline`}
-              className="mt-0.5 inline-flex items-center gap-1 self-start rounded text-[10px] font-medium text-stone-500 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
-            >
-              <History aria-hidden className="h-3 w-3" />
-              {timelineOpen ? "Hide timeline" : "Timeline"}
-            </button>
-          </div>
-        </div>
-      </TableCell>
-
-      {/* CONTACT */}
-
-      {showContact && !trainerView && (
-        <TableCell data-column="contact" className="w-[300px] min-w-[300px] max-w-[300px]">
-          <div className="flex flex-col gap-1.5 text-sm">
-            <a
-              href={`mailto:${registration.email}`}
-              title={registration.email}
-              className={cn(
-                "flex min-w-0 items-start gap-1.5 rounded text-stone-600 transition-colors hover:text-red-600 hover:underline",
-                focusRing,
-              )}
-            >
-              <Mail
-                aria-hidden
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400"
-              />
-              <span className="sr-only">Email </span>
-              <span className="min-w-0 break-all">{registration.email}</span>
-            </a>
-
-            <a
-              href={phoneHref}
-              className={cn(
-                "flex items-center gap-1.5 rounded text-stone-600 tabular-nums transition-colors hover:text-red-600 hover:underline",
-                focusRing,
-              )}
-            >
-              <Phone aria-hidden className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-              <span className="sr-only">Message on WhatsApp </span>
-              {registration.contactNumber}
-            </a>
-          </div>
+      <TableRow className="group border-stone-100 transition-colors hover:bg-red-50/40 focus-within:bg-red-50/40">
+        <TableCell className="sticky left-0 z-20 w-12 min-w-12 max-w-12 bg-white bg-clip-padding text-center text-xs tabular-nums text-stone-500 shadow-[1px_0_0_0_#e7e5e4] group-hover:bg-[#fffcf8] group-focus-within:bg-[#fffcf8]">
+          {rowNumber}
         </TableCell>
-      )}
+        {/* STUDENT */}
 
-      {/* PROGRAM OF INTEREST */}
-
-      <TableCell data-column="program">
-        {registration.programInterest ? (
-          <span
-            className="inline-flex whitespace-nowrap rounded-md bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700"
-            title={registration.programInterest}
-          >
-            {registration.programInterest}
-          </span>
-        ) : (
-          <span className="text-stone-400" title="Not provided">
-            —
-          </span>
-        )}
-      </TableCell>
-
-      {/* MODE */}
-
-      <TableCell data-column="mode">
-        <div
+        <TableCell
+          data-column="student"
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset",
-            locationType === "online"
-              ? "bg-blue-50 text-blue-700 ring-blue-200"
-              : "bg-red-50 text-red-700 ring-red-200",
+            "sticky left-12 z-10 w-[260px] min-w-[260px] max-w-[260px] bg-white bg-clip-padding transition-colors group-hover:bg-[#fffcf8] group-focus-within:bg-[#fffcf8]",
+            STICKY_DIVIDER,
           )}
         >
-          {locationType === "online" ? (
-            <Globe aria-hidden className="h-3.5 w-3.5" />
-          ) : (
-            <MapPin aria-hidden className="h-3.5 w-3.5" />
+          {followUpTone === "overdue" && (
+            <span
+              aria-hidden
+              className="absolute inset-y-0 left-0 w-[3px] bg-red-500"
+            />
           )}
-          {locationType === "online" ? "Online" : "Offline"}
-        </div>
-      </TableCell>
 
-      {/* TRIAL SLOT */}
-
-      <TableCell data-column="trialSlot">
-        {registration.trialDate && registration.trialTime ? (
-          <div className="flex flex-col items-start gap-1.5">
-            <div className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-100 bg-red-50 px-2 py-1 text-xs text-red-900">
-              <Calendar aria-hidden className="h-3.5 w-3.5 text-red-600" />
-              <span className="font-medium">
-                {formatYMDDisplay(registration.trialDate)}
-              </span>
-              <span className="text-red-700">
-                · {formatTrialTime(registration.trialTime)}
-              </span>
-            </div>
-            {!trainerView &&
-              canAddTrialSlot &&
-              registration.trialMode === "online" &&
-              (registration.status === "booked" ||
-                registration.status === "reschedule") && (
-              registration.trialConfirmationEmailSentAt ? (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                  <Check aria-hidden className="h-3.5 w-3.5" />
-                  Meeting link sent
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void sendTrialEmail()}
-                  disabled={sendingTrialEmail || !registration.email}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50",
-                    focusRing,
-                  )}
-                >
-                  {sendingTrialEmail ? (
-                    <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Mail aria-hidden className="h-3.5 w-3.5" />
-                  )}
-                  {sendingTrialEmail ? "Sending..." : "Send meeting link"}
-                </button>
-              )
-            )}
-          </div>
-        ) : canAddTrialSlot && !trainerView ? (
-          <button
-            type="button"
-            onClick={() => onAddTrialSlot(registration)}
-            className={cn(
-              "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-red-300 px-2 py-1 text-xs font-medium text-red-700 transition-colors hover:border-red-400 hover:bg-red-50",
-              focusRing,
-            )}
-          >
-            <CalendarPlus aria-hidden className="h-3.5 w-3.5" />
-            Add trial slot
-          </button>
-        ) : (
-          <span className="text-stone-400">No trial slot</span>
-        )}
-      </TableCell>
-
-      {/* ENQUIRY REMARK */}
-
-      <TableCell data-column="enquiryRemark" className="min-w-[220px] max-w-[320px]">
-        <p
-          className={cn(
-            "line-clamp-2 whitespace-normal text-sm",
-            registration.remark ? "text-stone-700" : "text-stone-400",
-          )}
-          title={
-            registration.remark
-              ? formatTrialScheduleRemark(registration.remark)
-              : undefined
-          }
-        >
-          {registration.remark
-            ? formatTrialScheduleRemark(registration.remark)
-            : "—"}
-        </p>
-      </TableCell>
-
-      {/* REFERRAL SOURCE */}
-
-      <TableCell
-        data-column="referralSource"
-        className="!w-8 !min-w-8 !max-w-8 !px-1 text-center text-stone-700"
-        title={registration.referralSource || "Not provided"}
-        style={{ width: 32, minWidth: 32, maxWidth: 32 }}
-      >
-        {registration.referralSource ? (
-          <span
-            role="img"
-            aria-label={registration.referralSource}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-stone-50 ring-1 ring-stone-200"
-          >
-            <ReferralSourceIcon source={registration.referralSource} />
-          </span>
-        ) : (
-          <span aria-label="Not provided" className="text-stone-400">
-            —
-          </span>
-        )}
-      </TableCell>
-
-      {/* LOCATION */}
-
-      <TableCell data-column="location">
-        <div className="flex items-center gap-2">
-          <div
-            aria-hidden
-            className={cn(
-              "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-              locationType === "online" ? "bg-blue-50" : "bg-red-50",
-            )}
-          >
-            {locationType === "online" ? (
-              <Globe className="h-4 w-4 text-blue-600" />
-            ) : (
-              <MapPin className="h-4 w-4 text-red-600" />
-            )}
-          </div>
-
-          <div className="min-w-0">
-            <p
-              className="max-w-[180px] truncate font-medium text-stone-700"
-              title={displayLocation}
+          <div className="flex items-center gap-2">
+            <div
+              aria-hidden
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#A81B1E] text-[10px] font-semibold tracking-wide text-white"
             >
-              {displayLocation}
-            </p>
+              {initials(registration.studentName)}
+            </div>
 
-            {locationType === "offline" &&
-              registration.location &&
-              registration.locationName &&
-              normalizeLocation(registration.location) !==
-                normalizeLocation(registration.locationName) && (
-                <p
-                  className="max-w-[180px] truncate text-xs text-stone-500"
-                  title={registration.location}
-                >
-                  {registration.location}
+            <div className="min-w-0">
+              <p className="flex min-w-0 flex-nowrap items-center gap-x-1.5 overflow-hidden text-sm font-semibold text-stone-900">
+                <span className="min-w-0 truncate" title={registration.studentName}>
+                  {registration.studentName}
+                </span>
+                <span className="shrink-0 text-[11px] font-normal text-stone-500">
+                  Age {registration.age}
+                </span>
+              </p>
+              {hasCreatedAt && (
+                <p className="mt-0.5 text-[10px] leading-4 text-stone-400 tabular-nums">
+                  {createdAt.toLocaleDateString("en-IN", { dateStyle: "medium" })}
+                  {" · "}
+                  {createdAt.toLocaleTimeString("en-IN", { timeStyle: "short" })}
                 </p>
               )}
-          </div>
-          {marketingView && (
-            <span
-              className={cn(
-                "ml-2 inline-flex shrink-0 rounded-full px-2 py-1 text-[10px] font-medium ring-1 ring-inset",
-                locationType === "online"
-                  ? "bg-blue-50 text-blue-700 ring-blue-200"
-                  : "bg-red-50 text-red-700 ring-red-200",
-              )}
-            >
-              {locationType === "online" ? "Online" : "Offline"}
-            </span>
-          )}
-        </div>
-      </TableCell>
-
-      {/* VISIT OPTION */}
-
-      <TableCell data-column="visitOption">
-        {registration.preferredCenter ? (
-          <div className="space-y-1.5">
-            <p className={`whitespace-nowrap text-sm font-medium ${registration.preferredCenter === "unable-to-visit-hq" ? "text-red-700" : "text-stone-700"}`}>
-              {registration.preferredCenter === "kalyani-nagar"
-                ? "Kalyani Nagar HQ trial"
-                : "Unable to visit HQ"}
-            </p>
-            <Select
-              value={registration.salesSelectedCenter ?? "unselected"}
-              onValueChange={(value) =>
-                onSalesSelectedCenterChange(
-                  id,
-                  value === "unselected" ? null : value,
-                )
-              }
-              disabled={!canEditTable}
-            >
-              <SelectTrigger
-                aria-label={`Center selected after sales call for ${registration.studentName}`}
-                className={cn(selectTriggerBase, "h-7 w-[170px] text-xs")}
+              <button
+                type="button"
+                onClick={() => onTimelineToggle(id)}
+                aria-expanded={timelineOpen}
+                aria-label={`${timelineOpen ? "Hide" : "View"} ${registration.studentName}'s timeline`}
+                className="mt-0.5 inline-flex items-center gap-1 self-start rounded text-[10px] font-medium text-stone-500 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
               >
-                <SelectValue placeholder="Select center after call" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="unselected">Select after call</SelectItem>
-                {OFFLINE_CENTERS.map((center) => (
-                  <SelectItem key={center.id} value={center.id}>
-                    {center.name}
-                  </SelectItem>
-                ))}
-                <SelectItem value="other">Other</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        ) : (
-          <span className="whitespace-nowrap text-sm text-stone-700">
-            {registration.preferredCenter === "kalyani-nagar"
-              ? "Kalyani Nagar HQ trial"
-              : "—"}
-          </span>
-        )}
-      </TableCell>
-
-      {/* TRIAL STATUS */}
-
-      <TableCell data-column="trialStatus">
-        <Select
-          value={displayedStatus || "__blank__"}
-          onValueChange={(value) => onStatusChange(id, value === "__blank__" ? "" : value)}
-          disabled={!canEditTable}
-        >
-          <SelectTrigger
-            aria-label={`Trial status for ${registration.studentName}`}
-            className={cn(selectTriggerBase, "w-[145px]", hasTrialSlot ? status.text : "text-stone-400")}
-          >
-            <div className="flex items-center gap-1.5">
-              {hasTrialSlot && <StatusIcon aria-hidden className="h-3.5 w-3.5 shrink-0" />}
-              <SelectValue>
-                {displayedStatus ? statusLabel(displayedStatus) : "Not booked"}
-              </SelectValue>
+                <History aria-hidden className="h-3 w-3" />
+                {timelineOpen ? "Hide timeline" : "Timeline"}
+              </button>
             </div>
-          </SelectTrigger>
+          </div>
+        </TableCell>
 
-          <SelectContent>
-            <SelectItem value="__blank__">
-              <span className="flex items-center gap-2">
-                <X aria-hidden className="h-3.5 w-3.5 text-stone-400" />
-                Clear status
-              </span>
-            </SelectItem>
-            {STATUS_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                <span className="flex items-center gap-2">
-                  {(() => {
-                    const OptionIcon = STATUS_ICONS[option.value as keyof typeof STATUS_ICONS] ?? CircleDot;
-                    return <OptionIcon aria-hidden className={cn("h-3.5 w-3.5", statusStyle(option.value).text)} />;
-                  })()}
-                  {option.label}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </TableCell>
+        {/* CONTACT */}
 
-      {/* COUNSELLOR REMARK — column only when at least one visible row
-          is "show"; cell content only when THIS row is "show" */}
+        {showContact && !trainerView && (
+          <TableCell data-column="contact" className="w-[300px] min-w-[300px] max-w-[300px]">
+            <div className="flex flex-col gap-1.5 text-sm">
+              <a
+                href={`mailto:${registration.email}`}
+                title={registration.email}
+                className={cn(
+                  "flex min-w-0 items-start gap-1.5 rounded text-stone-600 transition-colors hover:text-red-600 hover:underline",
+                  focusRing,
+                )}
+              >
+                <Mail
+                  aria-hidden
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400"
+                />
+                <span className="sr-only">Email </span>
+                <span className="min-w-0 break-all">{registration.email}</span>
+              </a>
 
-      {hasShowRows && (
-        <TableCell data-column="counsellorRemark" className="min-w-[200px]">
-          {isShow ? (
-            <InlineRemark
-              value={registration.counsellorRemark || ""}
-              label="Counsellor remark"
-              placeholder="Add counsellor remark…"
-              emptyLabel="Add counsellor remark"
-              canEdit={canEditTable}
-              onSave={saveCounsellor}
-            />
+              <a
+                href={phoneHref}
+                className={cn(
+                  "flex items-center gap-1.5 rounded text-stone-600 tabular-nums transition-colors hover:text-red-600 hover:underline",
+                  focusRing,
+                )}
+              >
+                <Phone aria-hidden className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+                <span className="sr-only">Message on WhatsApp </span>
+                {registration.contactNumber}
+              </a>
+            </div>
+          </TableCell>
+        )}
+
+        {/* PROGRAM OF INTEREST */}
+
+        <TableCell data-column="program">
+          {registration.programInterest ? (
+            <span
+              className="inline-flex whitespace-nowrap rounded-md bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700"
+              title={registration.programInterest}
+            >
+              {registration.programInterest}
+            </span>
           ) : (
-            <span aria-hidden className="px-1.5 text-stone-300">
+            <span className="text-stone-400" title="Not provided">
               —
             </span>
           )}
         </TableCell>
-      )}
 
-      {/* LEAD TEMP */}
+        {/* MODE */}
 
-      <TableCell data-column="leadTemp">
-        <Select
-          value={registration.leadTemp ?? ""}
-          onValueChange={(value) => onLeadTempChange(id, value)}
-          disabled={!canEditTable}
-        >
-          <SelectTrigger
-            aria-label={`Lead temperature for ${registration.studentName}`}
-            className={cn(selectTriggerBase, "w-[120px]", temp.text)}
-          >
-            <div className="flex items-center gap-1.5">
-              <Thermometer aria-hidden className="h-3.5 w-3.5" />
-              <SelectValue placeholder="Lead temp" />
-            </div>
-          </SelectTrigger>
-
-          <SelectContent>
-            {LEAD_TEMP_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </TableCell>
-
-      {/* NEXT FOLLOW-UP */} 
-
-      <TableCell data-column="nextFollowUp">
-        <button
-          type="button"
-          onClick={() => onFollowUpClick(registration)}
-          disabled={!canEditTable}
-          title={
-            followUpTone
-              ? `${FOLLOW_UP_LABEL[followUpTone]} — ${formatYMDDisplay(registration.nextFollowUpDate)}`
-              : undefined
-          }
-          className={cn(
-            "flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-sm font-medium transition-colors",
-            FOLLOW_UP_STYLES[followUpTone ?? "none"],
-            !canEditTable && "cursor-default opacity-80 hover:bg-transparent",
-            focusRing,
-          )}
-        >
-          <CalendarClock
-            aria-hidden
+        <TableCell data-column="mode">
+          <div
             className={cn(
-              "h-3.5 w-3.5 shrink-0",
-              followUpTone === "overdue" || followUpTone === "today"
-                ? "text-current"
-                : "text-stone-400",
+              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset",
+              locationType === "online"
+                ? "bg-blue-50 text-blue-700 ring-blue-200"
+                : "bg-red-50 text-red-700 ring-red-200",
             )}
-          />
+          >
+            {locationType === "online" ? (
+              <Globe aria-hidden className="h-3.5 w-3.5" />
+            ) : (
+              <MapPin aria-hidden className="h-3.5 w-3.5" />
+            )}
+            {locationType === "online" ? "Online" : "Offline"}
+          </div>
+        </TableCell>
 
-          {followUpTone && followUpTone !== "upcoming" && (
-            <span className="sr-only">{FOLLOW_UP_LABEL[followUpTone]}: </span>
-          )}
+        {/* TRIAL SLOT */}
 
-          <span className="tabular-nums">
-            {registration.nextFollowUpDate ? formatYMDDisplay(registration.nextFollowUpDate) : "Set follow-up"}
-          </span>
-
-          {followUpCount > 0 && (
-            <span
-              className="ml-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-1.5 py-0.5 text-[10px] text-stone-600 ring-1 ring-stone-200"
-              title={`${followUpCount} previous follow-up${followUpCount > 1 ? "s" : ""}`}
+        <TableCell data-column="trialSlot">
+          {registration.trialDate && registration.trialTime ? (
+            <div className="flex flex-col items-start gap-1.5">
+              <div className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-100 bg-red-50 px-2 py-1 text-xs text-red-900">
+                <Calendar aria-hidden className="h-3.5 w-3.5 text-red-600" />
+                <span className="font-medium">
+                  {formatYMDDisplay(registration.trialDate)}
+                </span>
+                <span className="text-red-700">
+                  · {formatTrialTime(registration.trialTime)}
+                </span>
+              </div>
+              {!trainerView &&
+                canAddTrialSlot &&
+                registration.trialMode === "online" &&
+                (registration.status === "booked" ||
+                  registration.status === "reschedule") && (
+                  registration.trialConfirmationEmailSentAt ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                      <Check aria-hidden className="h-3.5 w-3.5" />
+                      Meeting link sent
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void sendTrialEmail()}
+                      disabled={sendingTrialEmail || !registration.email}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50",
+                        focusRing,
+                      )}
+                    >
+                      {sendingTrialEmail ? (
+                        <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Mail aria-hidden className="h-3.5 w-3.5" />
+                      )}
+                      {sendingTrialEmail ? "Sending..." : "Send meeting link"}
+                    </button>
+                  )
+                )}
+            </div>
+          ) : canAddTrialSlot && !trainerView ? (
+            <button
+              type="button"
+              onClick={() => onAddTrialSlot(registration)}
+              className={cn(
+                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-red-300 px-2 py-1 text-xs font-medium text-red-700 transition-colors hover:border-red-400 hover:bg-red-50",
+                focusRing,
+              )}
             >
-              <History aria-hidden className="h-3 w-3" />
-              {followUpCount}
-              <span className="sr-only"> previous follow-ups</span>
+              <CalendarPlus aria-hidden className="h-3.5 w-3.5" />
+              Add trial slot
+            </button>
+          ) : (
+            <span className="text-stone-400">No trial slot</span>
+          )}
+        </TableCell>
+
+        {/* ENQUIRY REMARK */}
+
+        <TableCell data-column="enquiryRemark" className="min-w-[220px] max-w-[320px]">
+          <p
+            className={cn(
+              "line-clamp-2 whitespace-normal text-sm",
+              registration.remark ? "text-stone-700" : "text-stone-400",
+            )}
+            title={
+              registration.remark
+                ? formatTrialScheduleRemark(registration.remark)
+                : undefined
+            }
+          >
+            {registration.remark
+              ? formatTrialScheduleRemark(registration.remark)
+              : "—"}
+          </p>
+        </TableCell>
+
+        {/* REFERRAL SOURCE */}
+
+        <TableCell
+          data-column="referralSource"
+          className="!w-8 !min-w-8 !max-w-8 !px-1 text-center text-stone-700"
+          title={registration.referralSource || "Not provided"}
+          style={{ width: 32, minWidth: 32, maxWidth: 32 }}
+        >
+          {registration.referralSource ? (
+            <span
+              role="img"
+              aria-label={registration.referralSource}
+              className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-stone-50 ring-1 ring-stone-200"
+            >
+              <ReferralSourceIcon source={registration.referralSource} />
+            </span>
+          ) : (
+            <span aria-label="Not provided" className="text-stone-400">
+              —
             </span>
           )}
-        </button>
-      </TableCell>
+        </TableCell>
 
-      {/* LEAD OUTCOME */}
+        {/* LOCATION */}
 
-      <TableCell data-column="leadOutcome">
-        <Select
-          value={registration.leadOutcome ?? ""}
-          onValueChange={(value) => onLeadOutcomeChange(id, value)}
-          disabled={!canEditTable}
-        >
-          <SelectTrigger
-            aria-label={`Lead outcome for ${registration.studentName}`}
-            className={cn(selectTriggerBase, "w-[130px]", outcome.text)}
-          >
-            <div className="flex items-center gap-1.5">
-              <SelectValue placeholder="Lead outcome" />
+        <TableCell data-column="location">
+          <div className="flex items-center gap-2">
+            <div
+              aria-hidden
+              className={cn(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+                locationType === "online" ? "bg-blue-50" : "bg-red-50",
+              )}
+            >
+              {locationType === "online" ? (
+                <Globe className="h-4 w-4 text-blue-600" />
+              ) : (
+                <MapPin className="h-4 w-4 text-red-600" />
+              )}
             </div>
-          </SelectTrigger>
 
-          <SelectContent>
-            {LEAD_OUTCOME_OPTIONS.map((option) => {
-              const OptionIcon = OUTCOME_ICONS[option.value as keyof typeof OUTCOME_ICONS] ?? Flag;
-              return (
-                <SelectItem key={option.value} value={option.value}>
-                  <span className="flex items-center gap-2">
-                    <OptionIcon aria-hidden className={cn("h-3.5 w-3.5", leadOutcomeStyle(option.value).text)} />
-                    {option.label}
-                  </span>
-                </SelectItem>
-              );
-            })}
-          </SelectContent>
-        </Select>
-      </TableCell>
-
-      <TableCell data-column="closeRemark" className="min-w-[200px]">
-        <InlineRemark
-          value={registration.closeRemark || ""}
-          label="Lead outcome remark"
-          placeholder="Add lead outcome remark…"
-          emptyLabel="Add lead outcome remark"
-          canEdit={canEditTable}
-          onSave={saveClose}
-        />
-      </TableCell>
-
-      {/* ACTIONS */}
-
-      {!trainerView && !marketingView && (canModify || canDelete) && (
-        <TableCell data-column="actions" className="text-right">
-          <div className="flex items-center justify-end gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
-            {showContact && registration.contactNumber && (
-              <a
-                href={phoneHref}
-                aria-label={`Message ${registration.studentName} on WhatsApp`}
-                title="WhatsApp"
-                className={cn(
-                  "rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-emerald-50 hover:text-emerald-700",
-                  focusRing,
-                )}
+            <div className="min-w-0">
+              <p
+                className="max-w-[180px] truncate font-medium text-stone-700"
+                title={displayLocation}
               >
-                <Phone aria-hidden className="h-4 w-4" />
-              </a>
-            )}
-            <details className="relative">
-              <summary
-                aria-label={`More actions for ${registration.studentName}`}
-                title="More actions"
-                className={cn(
-                  "list-none cursor-pointer rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 [&::-webkit-details-marker]:hidden",
-                  focusRing,
-                )}
-              >
-                <MoreHorizontal aria-hidden className="h-4 w-4" />
-              </summary>
-              <div className="absolute right-0 top-full z-40 mt-1 min-w-44 rounded-lg border border-stone-200 bg-white p-1 text-left shadow-lg">
-                {canAddTrialSlot && !trainerView && (
-                  <button
-                    type="button"
-                    onClick={() => onAddTrialSlot(registration)}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-stone-700 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                {displayLocation}
+              </p>
+
+              {locationType === "offline" &&
+                registration.location &&
+                registration.locationName &&
+                normalizeLocation(registration.location) !==
+                normalizeLocation(registration.locationName) && (
+                  <p
+                    className="max-w-[180px] truncate text-xs text-stone-500"
+                    title={registration.location}
                   >
-                    <CalendarPlus aria-hidden className="h-4 w-4" />
-                    {registration.trialDate && registration.trialTime
-                      ? "Reschedule trial slot"
-                      : "Add trial slot"}
-                  </button>
+                    {registration.location}
+                  </p>
                 )}
-                {canModify && (
-                  <button
-                    type="button"
-                    onClick={() => onFollowUpClick(registration)}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-stone-700 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
-                  >
-                    <CalendarClock aria-hidden className="h-4 w-4" />
-                    Add follow-up
-                  </button>
-                )}
-              </div>
-            </details>
-            {canModify && (
-              <button
-                type="button"
-                onClick={() => onEdit(registration)}
-                aria-label={`Edit ${registration.studentName}`}
-                title="Edit"
+            </div>
+            {marketingView && (
+              <span
                 className={cn(
-                  "rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-red-50 hover:text-red-600",
-                  focusRing,
+                  "ml-2 inline-flex shrink-0 rounded-full px-2 py-1 text-[10px] font-medium ring-1 ring-inset",
+                  locationType === "online"
+                    ? "bg-blue-50 text-blue-700 ring-blue-200"
+                    : "bg-red-50 text-red-700 ring-red-200",
                 )}
               >
-                <Pencil aria-hidden className="h-4 w-4" />
-              </button>
-            )}
-
-            {canDelete && (
-              <button
-                type="button"
-                onClick={() => onDelete(registration)}
-                aria-label={`Delete ${registration.studentName}`}
-                title="Delete"
-                className={cn(
-                  "rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-red-50 hover:text-red-600",
-                  focusRing,
-                )}
-              >
-                <Trash2 aria-hidden className="h-4 w-4" />
-              </button>
+                {locationType === "online" ? "Online" : "Offline"}
+              </span>
             )}
           </div>
         </TableCell>
-      )}
-    </TableRow>
-    <TableRow className={cn("timeline-row", timelineOpen ? "" : "border-0")}>
-      <TableCell
-        colSpan={timelineColSpan}
-        className={cn("p-0", !timelineOpen && "border-0")}
-      >
-        <div
-          aria-hidden={!timelineOpen}
-          className={cn(
-            "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none",
-            timelineOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+
+        {/* VISIT OPTION */}
+
+        <TableCell data-column="visitOption">
+          {registration.preferredCenter ? (
+            <div className="space-y-1.5">
+              <p className={`whitespace-nowrap text-sm font-medium ${registration.preferredCenter === "unable-to-visit-hq" ? "text-red-700" : "text-stone-700"}`}>
+                {registration.preferredCenter === "kalyani-nagar"
+                  ? "Kalyani Nagar HQ trial"
+                  : "Unable to visit HQ"}
+              </p>
+              <Select
+                value={registration.salesSelectedCenter ?? "unselected"}
+                onValueChange={(value) =>
+                  onSalesSelectedCenterChange(
+                    id,
+                    value === "unselected" ? null : value,
+                  )
+                }
+                disabled={!canEditTable}
+              >
+                <SelectTrigger
+                  aria-label={`Center selected after sales call for ${registration.studentName}`}
+                  className={cn(selectTriggerBase, "h-7 w-[170px] text-xs")}
+                >
+                  <SelectValue placeholder="Select center after call" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unselected">Select after call</SelectItem>
+                  {OFFLINE_CENTERS.map((center) => (
+                    <SelectItem key={center.id} value={center.id}>
+                      {center.name}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <span className="whitespace-nowrap text-sm text-stone-700">
+              {registration.preferredCenter === "kalyani-nagar"
+                ? "Kalyani Nagar HQ trial"
+                : "—"}
+            </span>
           )}
+        </TableCell>
+
+        {/* TRIAL STATUS */}
+
+        <TableCell data-column="trialStatus">
+          <Select
+            value={displayedStatus || "__blank__"}
+            onValueChange={(value) => onStatusChange(id, value === "__blank__" ? "" : value)}
+            disabled={!canEditTable}
+          >
+            <SelectTrigger
+              aria-label={`Trial status for ${registration.studentName}`}
+              className={cn(selectTriggerBase, "w-[145px]", hasTrialSlot ? status.text : "text-stone-400")}
+            >
+              <div className="flex items-center gap-1.5">
+                {hasTrialSlot && <StatusIcon aria-hidden className="h-3.5 w-3.5 shrink-0" />}
+                <SelectValue>
+                  {displayedStatus ? statusLabel(displayedStatus) : "Not booked"}
+                </SelectValue>
+              </div>
+            </SelectTrigger>
+
+            <SelectContent>
+              <SelectItem value="__blank__">
+                <span className="flex items-center gap-2">
+                  <X aria-hidden className="h-3.5 w-3.5 text-stone-400" />
+                  Clear status
+                </span>
+              </SelectItem>
+              {STATUS_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  <span className="flex items-center gap-2">
+                    {(() => {
+                      const OptionIcon = STATUS_ICONS[option.value as keyof typeof STATUS_ICONS] ?? CircleDot;
+                      return <OptionIcon aria-hidden className={cn("h-3.5 w-3.5", statusStyle(option.value).text)} />;
+                    })()}
+                    {option.label}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </TableCell>
+
+        {/* COUNSELLOR REMARK — column only when at least one visible row
+          is "show"; cell content only when THIS row is "show" */}
+
+        {hasShowRows && (
+          <TableCell data-column="counsellorRemark" className="min-w-[200px]">
+            {isShow ? (
+              <InlineRemark
+                value={registration.counsellorRemark || ""}
+                label="Counsellor remark"
+                placeholder="Add counsellor remark…"
+                emptyLabel="Add counsellor remark"
+                canEdit={canEditTable}
+                onSave={saveCounsellor}
+              />
+            ) : (
+              <span aria-hidden className="px-1.5 text-stone-300">
+                —
+              </span>
+            )}
+          </TableCell>
+        )}
+
+        {/* LEAD TEMP */}
+
+        <TableCell data-column="leadTemp">
+          <Select
+            value={registration.leadTemp ?? ""}
+            onValueChange={(value) => onLeadTempChange(id, value)}
+            disabled={!canEditTable}
+          >
+            <SelectTrigger
+              aria-label={`Lead temperature for ${registration.studentName}`}
+              className={cn(selectTriggerBase, "w-[120px]", temp.text)}
+            >
+              <div className="flex items-center gap-1.5">
+                <Thermometer aria-hidden className="h-3.5 w-3.5" />
+                <SelectValue placeholder="Lead temp" />
+              </div>
+            </SelectTrigger>
+
+            <SelectContent>
+              {LEAD_TEMP_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </TableCell>
+
+        {/* NEXT FOLLOW-UP */}
+
+        <TableCell data-column="nextFollowUp">
+          <button
+            type="button"
+            onClick={() => onFollowUpClick(registration)}
+            disabled={!canEditTable}
+            title={
+              followUpTone
+                ? `${FOLLOW_UP_LABEL[followUpTone]} — ${formatYMDDisplay(registration.nextFollowUpDate)}`
+                : undefined
+            }
+            className={cn(
+              "flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-sm font-medium transition-colors",
+              FOLLOW_UP_STYLES[followUpTone ?? "none"],
+              !canEditTable && "cursor-default opacity-80 hover:bg-transparent",
+              focusRing,
+            )}
+          >
+            <CalendarClock
+              aria-hidden
+              className={cn(
+                "h-3.5 w-3.5 shrink-0",
+                followUpTone === "overdue" || followUpTone === "today"
+                  ? "text-current"
+                  : "text-stone-400",
+              )}
+            />
+
+            {followUpTone && followUpTone !== "upcoming" && (
+              <span className="sr-only">{FOLLOW_UP_LABEL[followUpTone]}: </span>
+            )}
+
+            <span className="tabular-nums">
+              {registration.nextFollowUpDate ? formatYMDDisplay(registration.nextFollowUpDate) : "Set follow-up"}
+            </span>
+
+            {followUpCount > 0 && (
+              <span
+                className="ml-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-1.5 py-0.5 text-[10px] text-stone-600 ring-1 ring-stone-200"
+                title={`${followUpCount} previous follow-up${followUpCount > 1 ? "s" : ""}`}
+              >
+                <History aria-hidden className="h-3 w-3" />
+                {followUpCount}
+                <span className="sr-only"> previous follow-ups</span>
+              </span>
+            )}
+          </button>
+        </TableCell>
+
+        {/* LEAD OUTCOME */}
+
+        <TableCell data-column="leadOutcome">
+          <Select
+            value={registration.leadOutcome ?? ""}
+            onValueChange={(value) => onLeadOutcomeChange(id, value)}
+            disabled={!canEditTable}
+          >
+            <SelectTrigger
+              aria-label={`Lead outcome for ${registration.studentName}`}
+              className={cn(selectTriggerBase, "w-[130px]", outcome.text)}
+            >
+              <div className="flex items-center gap-1.5">
+                <SelectValue placeholder="Lead outcome" />
+              </div>
+            </SelectTrigger>
+
+            <SelectContent>
+              {LEAD_OUTCOME_OPTIONS.map((option) => {
+                const OptionIcon = OUTCOME_ICONS[option.value as keyof typeof OUTCOME_ICONS] ?? Flag;
+                return (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="flex items-center gap-2">
+                      <OptionIcon aria-hidden className={cn("h-3.5 w-3.5", leadOutcomeStyle(option.value).text)} />
+                      {option.label}
+                    </span>
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+        </TableCell>
+
+        <TableCell data-column="closeRemark" className="min-w-[200px]">
+          <InlineRemark
+            value={registration.closeRemark || ""}
+            label="Lead outcome remark"
+            placeholder="Add lead outcome remark…"
+            emptyLabel="Add lead outcome remark"
+            canEdit={canEditTable}
+            onSave={saveClose}
+          />
+        </TableCell>
+
+        {/* ACTIONS */}
+
+        {!trainerView && !marketingView && (canModify || canDelete) && (
+          <TableCell data-column="actions" className="text-right">
+            <div className="flex items-center justify-end gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+              {showContact && registration.contactNumber && (
+                <a
+                  href={phoneHref}
+                  aria-label={`Message ${registration.studentName} on WhatsApp`}
+                  title="WhatsApp"
+                  className={cn(
+                    "rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-emerald-50 hover:text-emerald-700",
+                    focusRing,
+                  )}
+                >
+                  <Phone aria-hidden className="h-4 w-4" />
+                </a>
+              )}
+              <details className="relative">
+                <summary
+                  aria-label={`More actions for ${registration.studentName}`}
+                  title="More actions"
+                  className={cn(
+                    "list-none cursor-pointer rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 [&::-webkit-details-marker]:hidden",
+                    focusRing,
+                  )}
+                >
+                  <MoreHorizontal aria-hidden className="h-4 w-4" />
+                </summary>
+                <div className="absolute right-0 top-full z-40 mt-1 min-w-44 rounded-lg border border-stone-200 bg-white p-1 text-left shadow-lg">
+                  {canAddTrialSlot && !trainerView && (
+                    <button
+                      type="button"
+                      onClick={() => onAddTrialSlot(registration)}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-stone-700 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                    >
+                      <CalendarPlus aria-hidden className="h-4 w-4" />
+                      {registration.trialDate && registration.trialTime
+                        ? "Reschedule trial slot"
+                        : "Add trial slot"}
+                    </button>
+                  )}
+                  {canModify && (
+                    <button
+                      type="button"
+                      onClick={() => onFollowUpClick(registration)}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-stone-700 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                    >
+                      <CalendarClock aria-hidden className="h-4 w-4" />
+                      Add follow-up
+                    </button>
+                  )}
+                </div>
+              </details>
+              {canModify && (
+                <button
+                  type="button"
+                  onClick={() => onEdit(registration)}
+                  aria-label={`Edit ${registration.studentName}`}
+                  title="Edit"
+                  className={cn(
+                    "rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-red-50 hover:text-red-600",
+                    focusRing,
+                  )}
+                >
+                  <Pencil aria-hidden className="h-4 w-4" />
+                </button>
+              )}
+
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={() => onDelete(registration)}
+                  aria-label={`Delete ${registration.studentName}`}
+                  title="Delete"
+                  className={cn(
+                    "rounded-lg p-1.5 text-stone-500 transition-colors hover:bg-red-50 hover:text-red-600",
+                    focusRing,
+                  )}
+                >
+                  <Trash2 aria-hidden className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </TableCell>
+        )}
+      </TableRow>
+      <TableRow className={cn("timeline-row", timelineOpen ? "" : "border-0")}>
+        <TableCell
+          colSpan={timelineColSpan}
+          className={cn("p-0", !timelineOpen && "border-0")}
         >
-          <div className="min-h-0 overflow-hidden">
-            <div className="bg-stone-50 p-3">
-              <StudentTimelineStrip registration={registration} />
+          <div
+            aria-hidden={!timelineOpen}
+            className={cn(
+              "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none",
+              timelineOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+            )}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div className="bg-stone-50 p-3">
+                <StudentTimelineStrip registration={registration} />
+              </div>
             </div>
           </div>
-        </div>
-      </TableCell>
-    </TableRow>
+        </TableCell>
+      </TableRow>
     </>
   );
 }

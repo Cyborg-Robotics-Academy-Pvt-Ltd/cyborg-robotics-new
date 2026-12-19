@@ -25,10 +25,6 @@ import { DeleteAlertDialog } from "@/components/trial-registrations/DeleteAlertD
 import { RescheduleDialog } from "@/components/trial-registrations/RescheduleDialog";
 import { ManualEnquiryDialog } from "@/components/trial-registrations/ManualEnquiryDialog";
 import { LocationFilter, TrialRegistration } from "./types";
-import {
-  EnquirySavedView,
-  getEnquirySavedViewFilters,
-} from "./enquiry-presets";
 import { useAuth } from "@/lib/auth-context";
 import { SalesAnalytics } from "@/components/trial-registrations/SalesAnalytics";
 
@@ -54,7 +50,6 @@ const Page = () => {
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [activeView, setActiveView] = useState<EnquiryView>("enquiries");
-  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [enquiriesPerPage, setEnquiriesPerPage] = useState(10);
   const density = "comfortable" as const;
@@ -135,14 +130,9 @@ const Page = () => {
     setSortDir,
   } = useRegistrationFilters(registrations, dateRange);
 
-  const filtered = useMemo(
-    () => duplicatesOnly
-      ? matchingRegistrations.filter((registration) => registration.isDuplicate)
-      : matchingRegistrations,
-    [duplicatesOnly, matchingRegistrations],
-  );
+  const filtered = matchingRegistrations;
   const hasActiveFilters =
-    hasRegistrationFilters || datePreset !== "all" || duplicatesOnly;
+    hasRegistrationFilters || datePreset !== "all";
 
   const requireFullRegistrationFeed =
     activeView === "analytics" ||
@@ -207,7 +197,6 @@ const Page = () => {
       setLeadOutcomeFilter(nextOutcome);
       setTrialDateFilter(params.get("trialDate") || "");
       setFollowUpDateFilter(params.get("followUpDate") || "");
-      setDuplicatesOnly(params.get("duplicates") === "1");
       setCurrentPage(Math.max(1, Number(params.get("page")) || 1));
       setEnquiriesPerPage(ENQUIRIES_PER_PAGE_OPTIONS.includes(requestedSize) ? requestedSize : 10);
       setSortField(requestedSort === "studentName" || requestedSort === "trialDate" || requestedSort === "createdAt"
@@ -252,7 +241,6 @@ const Page = () => {
     setOrDelete("outcome", leadOutcomeFilter, "all");
     setOrDelete("trialDate", trialDateFilter);
     setOrDelete("followUpDate", followUpDateFilter);
-    setOrDelete("duplicates", duplicatesOnly ? "1" : "");
     setOrDelete("page", String(currentPage), "1");
     setOrDelete("size", String(enquiriesPerPage), "10");
     setOrDelete("sort", sortField, "createdAt");
@@ -272,7 +260,6 @@ const Page = () => {
     leadOutcomeFilter,
     trialDateFilter,
     followUpDateFilter,
-    duplicatesOnly,
     currentPage,
     enquiriesPerPage,
     sortField,
@@ -338,7 +325,6 @@ const Page = () => {
     leadOutcomeFilter,
     trialDateFilter,
     followUpDateFilter,
-    duplicatesOnly,
     sortField,
     sortDir,
   ]);
@@ -402,15 +388,12 @@ const Page = () => {
     setDatePreset("all");
     setCustomStart("");
     setCustomEnd("");
-    setDuplicatesOnly(false);
   };
 
-  const applySavedView = (view: EnquirySavedView) => {
+  const applySavedView = (view: "needs-slot" | "today") => {
     clearAllFilters();
-    const savedViewFilters = getEnquirySavedViewFilters(view, istYmd(new Date()));
-    setStatusFilter(savedViewFilters.statusFilter);
-    setTrialDateFilter(savedViewFilters.trialDateFilter);
-    setDuplicatesOnly(savedViewFilters.duplicatesOnly);
+    if (view === "needs-slot") setStatusFilter("not-booked");
+    if (view === "today") setTrialDateFilter(istYmd(new Date()));
   };
 
   const refreshPage = () => window.location.reload();
@@ -565,14 +548,6 @@ const Page = () => {
             <CalendarClock aria-hidden className="h-3.5 w-3.5" />
             Today&apos;s Trials
           </button>
-          <button
-            type="button"
-            onClick={() => applySavedView("duplicates")}
-            aria-pressed={duplicatesOnly}
-            className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${duplicatesOnly ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
-          >
-            Duplicates
-          </button>
         </div>
 
         <div className="mb-3 min-w-0">
@@ -599,8 +574,6 @@ const Page = () => {
             onTrialDateChange={setTrialDateFilter}
             followUpDateFilter={followUpDateFilter}
             onFollowUpDateChange={setFollowUpDateFilter}
-            duplicatesOnly={duplicatesOnly}
-            onDuplicatesOnlyChange={setDuplicatesOnly}
             onClearFilters={clearAllFilters}
           />
         </div>
