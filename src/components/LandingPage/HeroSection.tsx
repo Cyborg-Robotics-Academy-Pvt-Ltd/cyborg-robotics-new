@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Calendar as CalendarIcon,
   CalendarCheck,
+  CalendarPlus,
   CheckCircle2,
   Clock3,
   GraduationCap,
@@ -36,11 +37,13 @@ import {
   Search,
   UsersRound,
   Signpost,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import Modal from "@/components/ui/Modal";
 import { Input } from "@/components/ui/input";
 import Image from "next/image";
@@ -54,6 +57,16 @@ import { track } from "@vercel/analytics";
 
 type TrialMode = "online" | "offline";
 type Step = 1 | 2;
+type ManagedTrialBooking = {
+  id: string;
+  studentName: string;
+  trialDate: string | null;
+  trialTime: string | null;
+  trialMode: TrialMode;
+  locationId: string | null;
+  locationName: string;
+  status: string;
+};
 
 function trackMetaLead() {
   const pixelWindow = window as Window & {
@@ -178,6 +191,22 @@ const LOCATIONS: TrialLocation[] = [
     offlineDaysClosed: [],
   },
 ];
+
+function getPickerLocationId(
+  trialMode: TrialMode,
+  storedLocationId: string | null,
+) {
+  if (trialMode !== "offline") return null;
+
+  const matchingLocation = LOCATIONS.find(
+    (location) =>
+      location.id === storedLocationId ||
+      location.id === storedLocationId?.replace(/-pune$/, ""),
+  );
+
+  // Older booking IDs include the city suffix; the form's picker uses short IDs.
+  return matchingLocation?.id ?? LOCATIONS[0]?.id ?? null;
+}
 
 /*
  * <= 20 km from the nearest center => OFFLINE
@@ -526,6 +555,18 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
   /* ------------------------------------------------------------------------ */
 
   const [leadId, setLeadId] = useState<string | null>(null);
+  const [manageBookingOpen, setManageBookingOpen] = useState(false);
+  const [manageEmail, setManageEmail] = useState("");
+  const [manageCode, setManageCode] = useState("");
+  const [manageCodeSent, setManageCodeSent] = useState(false);
+  const [manageError, setManageError] = useState(false);
+  const [manageToken, setManageToken] = useState<string | null>(null);
+  const [managedBookings, setManagedBookings] = useState<ManagedTrialBooking[]>([]);
+  const [selectedManagedBooking, setSelectedManagedBooking] =
+    useState<ManagedTrialBooking | null>(null);
+  const [manageMessage, setManageMessage] = useState("");
+  const [manageBusy, setManageBusy] = useState(false);
+  const [calendarConnecting, setCalendarConnecting] = useState(false);
   const [savingLead, setSavingLead] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -541,6 +582,8 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
   const [successOpen, setSuccessOpen] = useState(false);
   const [successTitle, setSuccessTitle] = useState("Thank You !!");
   const [successMessage, setSuccessMessage] = useState("");
+  const [calendarBooking, setCalendarBooking] = useState<{ id: string; token: string } | null>(null);
+  const [calendarConnectMessage, setCalendarConnectMessage] = useState("");
 
   /* ------------------------------------------------------------------------ */
   /* UI                                                                       */
@@ -659,6 +702,16 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
     setPreferredCenterError("");
 
     setLeadId(null);
+    setManageBookingOpen(false);
+    setManageEmail("");
+    setManageCode("");
+    setManageCodeSent(false);
+    setManageError(false);
+    setManageToken(null);
+    setManagedBookings([]);
+    setSelectedManagedBooking(null);
+    setManageMessage("");
+    setManageBusy(false);
     setSavingLead(false);
     setSubmitting(false);
 
@@ -683,6 +736,15 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
     setStep(1);
     clearSelectedSchedule();
     setFieldErrors({});
+    setManageBookingOpen(false);
+    setManageEmail("");
+    setManageCode("");
+    setManageCodeSent(false);
+    setManageError(false);
+    setManageToken(null);
+    setManagedBookings([]);
+    setSelectedManagedBooking(null);
+    setManageMessage("");
   };
 
   /* ------------------------------------------------------------------------ */
@@ -795,6 +857,24 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
       setOpen(true);
     }
   }, [openRequest]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("calendar");
+    if (!status) return;
+    params.delete("calendar");
+    const query = params.toString();
+    window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    setOpen(false);
+    if (status === "connected") {
+      setSuccessTitle("Google Calendar connected");
+      setSuccessMessage("Your trial is in your Google Calendar. Calendar reminders are set for 1 hour and 15 minutes before.");
+    } else {
+      setSuccessTitle(status === "cancelled" ? "Calendar connection cancelled" : "Calendar connection failed");
+      setSuccessMessage(status === "cancelled" ? "Your booking is unchanged. You can connect Google Calendar any time." : "We couldn't connect Google Calendar. Your booking is unchanged; please try again.");
+    }
+    setSuccessOpen(true);
+  }, []);
 
   useEffect(() => {
     if (open && !hasTrackedPopupOpenRef.current) {
@@ -1195,6 +1275,108 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
     createdFrom: "free-trial-page",
   });
 
+  const requestManageCode = async () => {
+    setManageBusy(true);
+    setManageMessage("");
+    setManageError(false);
+    try {
+      const response = await fetch("/api/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request-code", email: manageEmail }),
+      });
+      const data = (await response.json()) as { message?: string };
+      if (!response.ok) throw new Error(data.message || "Unable to send a code.");
+      setManageCodeSent(true);
+      setManageMessage(data.message || "Check your email for a verification code.");
+    } catch (error) {
+      setManageError(true);
+      setManageMessage(error instanceof Error ? error.message : "Unable to send a code.");
+    } finally {
+      setManageBusy(false);
+    }
+  };
+
+  const verifyManageCode = async () => {
+    setManageBusy(true);
+    setManageMessage("");
+    setManageError(false);
+    try {
+      const response = await fetch("/api/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify-code",
+          email: manageEmail,
+          code: manageCode,
+        }),
+      });
+      const data = (await response.json()) as {
+        message?: string;
+        token?: string;
+        bookings?: ManagedTrialBooking[];
+      };
+      if (!response.ok || !data.token || !data.bookings?.length) {
+        throw new Error(data.message || "Unable to verify this booking.");
+      }
+      const booking = data.bookings[0];
+      setManageToken(data.token);
+      setManagedBookings(data.bookings);
+      setSelectedManagedBooking(booking);
+      setTrial(booking.trialMode);
+      setLocationId(getPickerLocationId(booking.trialMode, booking.locationId));
+      setLocationVerified(true);
+      setSelectedDate(undefined);
+      setSelectedTime(null);
+      setIsManualSchedule(false);
+      setStep(2);
+    } catch (error) {
+      setManageError(true);
+      setManageMessage(error instanceof Error ? error.message : "Unable to verify this booking.");
+    } finally {
+      setManageBusy(false);
+    }
+  };
+
+  const chooseManagedBooking = (bookingId: string) => {
+    const booking = managedBookings.find((item) => item.id === bookingId);
+    if (!booking) return;
+    setSelectedManagedBooking(booking);
+    setTrial(booking.trialMode);
+    setLocationId(getPickerLocationId(booking.trialMode, booking.locationId));
+    setSelectedDate(undefined);
+    setSelectedTime(null);
+  };
+
+  const connectGoogleCalendar = async (calendarConnectToken?: string) => {
+    const registrationId = calendarConnectToken ? calendarBooking?.id : selectedManagedBooking?.id;
+    if (!registrationId || (!calendarConnectToken && !manageToken)) return;
+    setCalendarConnecting(true);
+    setCalendarConnectMessage("");
+    setManageMessage("");
+    try {
+      const response = await fetch("/api/free-trial", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "connect-google-calendar",
+          registrationId,
+          ...(calendarConnectToken ? { calendarConnectToken } : { managementToken: manageToken }),
+        }),
+      });
+      const result = (await response.json()) as { success?: boolean; authorizationUrl?: string; message?: string };
+      if (!response.ok || !result.success || !result.authorizationUrl) {
+        throw new Error(result.message || "Unable to start Google Calendar connection.");
+      }
+      window.location.assign(result.authorizationUrl);
+    } catch (error) {
+      setManageError(true);
+      setManageMessage(error instanceof Error ? error.message : "Unable to start Google Calendar connection.");
+      setCalendarConnectMessage(error instanceof Error ? error.message : "Unable to start Google Calendar connection.");
+      setCalendarConnecting(false);
+    }
+  };
+
   /* ------------------------------------------------------------------------ */
   /* SAVE LEAD -> GO TO SLOTS (or finalize directly)                          */
   /* ------------------------------------------------------------------------ */
@@ -1415,6 +1597,47 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
     setSubmitting(true);
     setNotice(null);
 
+    if (manageToken && selectedManagedBooking && trialDate && selectedTime) {
+      try {
+        const response = await fetch("/api/otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "reschedule",
+            token: manageToken,
+            registrationId: selectedManagedBooking.id,
+            trialDate,
+            trialTime: selectedTime,
+          }),
+        });
+        const data = (await response.json()) as { success?: boolean; message?: string };
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Unable to reschedule this trial.");
+        }
+        setOpen(false);
+        setSuccessTitle("Trial Rescheduled");
+        const displayDate = new Date(`${trialDate}T00:00:00`).toLocaleDateString(
+          "en-IN",
+          { day: "numeric", month: "long", year: "numeric" },
+        );
+        setSuccessMessage(
+          `The trial for ${selectedManagedBooking.studentName} has been moved to ${displayDate} at ${selectedTime}. A confirmation email has been sent.`,
+        );
+        setSuccessOpen(true);
+        setManageToken(null);
+        setManagedBookings([]);
+        setSelectedManagedBooking(null);
+      } catch (error) {
+        setNotice({
+          type: "error",
+          message: error instanceof Error ? error.message : "Unable to reschedule this trial.",
+        });
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const payload = isManualSchedule
       ? buildPayload({
           status: "incomplete",
@@ -1462,6 +1685,11 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
             year: "numeric",
           })} at ${selectedTime}. We look forward to seeing you!`
         : "YOUR RESPONSE IS RECORDED. Our team will contact you shortly to help arrange the best available trial option for your child. Please keep your phone available for a call from our official number 9175159292.";
+
+      setCalendarBooking(bookingConfirmed && typeof data.id === "string" &&
+        typeof data.calendarConnectToken === "string"
+        ? { id: data.id, token: data.calendarConnectToken }
+        : null);
 
       setStep(1);
       setForm(initialForm);
@@ -1842,7 +2070,8 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
 
             <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
               {step === 1 && "Trial Registration"}
-              {step === 2 && "Pick your slot"}
+              {step === 2 &&
+                (manageToken ? "Manage your trial" : "Pick your slot")}
             </h2>
 
             <p className="mt-1.5 text-sm leading-relaxed text-white/75">
@@ -1850,7 +2079,9 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
                 "Step 1 of 2 — Enter your student and location details."}
 
               {step === 2 &&
-                `Step 2 of 2 — choose a ${modeLabel.toLowerCase()} trial date and time.`}
+                (manageToken
+                  ? `Choose a new ${modeLabel.toLowerCase()} trial date and time.`
+                  : `Step 2 of 2 — choose a ${modeLabel.toLowerCase()} trial date and time.`)}
             </p>
 
             {/* ============================================================ */}
@@ -1940,6 +2171,147 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
 
           {step === 1 && (
             <div className="grid gap-5">
+              <div className={`relative overflow-hidden rounded-2xl border p-4 transition-colors sm:p-5 ${manageBookingOpen ? "border-red-100 bg-gradient-to-br from-red-50/70 via-white to-orange-50/60" : "border-gray-200 bg-white hover:border-red-200"}`}>
+                {!manageBookingOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManageBookingOpen(true);
+                      setManageMessage("");
+                      setManageCodeSent(false);
+                      setManageError(false);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-4"
+                  >
+                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-red-50 text-red-700">
+                      <CalendarCheck className="size-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold text-gray-900">
+                        Already booked? Manage your trial
+                      </span>
+                      <span className="mt-0.5 block text-xs text-gray-500">
+                        View your booking or choose a new date and time
+                      </span>
+                    </span>
+                    <ArrowRight className="size-4 shrink-0 text-red-700" />
+                  </button>
+                ) : (
+                  <div className="mx-auto grid max-w-md gap-4">
+                    <div className="flex items-start gap-3">
+                      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-red-100 text-red-800">
+                        <ShieldCheck className="size-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-gray-900">Manage an existing trial</p>
+                      <p className="mt-1 text-xs text-gray-600">
+                        We’ll email a one-time code to the address used for the booking.
+                      </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                      <span className="grid size-6 place-items-center rounded-full bg-red-700 text-white">1</span>
+                      <span className="text-gray-700">Verify email</span>
+                      <span className="h-px flex-1 bg-gray-200" />
+                      <span className={`grid size-6 place-items-center rounded-full ${manageCodeSent ? "bg-red-700 text-white" : "bg-gray-200 text-gray-500"}`}>2</span>
+                      <span className={manageCodeSent ? "text-gray-700" : "text-gray-400"}>Enter code</span>
+                    </div>
+                    <label className="grid gap-1 text-sm font-medium text-gray-700">
+                      Email address
+                      <Input
+                        type="email"
+                        autoComplete="email"
+                        value={manageEmail}
+                        onChange={(event) => {
+                          setManageEmail(event.target.value);
+                          setManageCodeSent(false);
+                          setManageCode("");
+                          setManageMessage("");
+                          setManageError(false);
+                        }}
+                        disabled={manageBusy || manageCodeSent}
+                        className="h-11 rounded-lg border border-gray-200 bg-white focus-visible:ring-red-600"
+                        required
+                      />
+                    </label>
+                    {!manageCodeSent && <Button
+                      type="button"
+                      onClick={requestManageCode}
+                      disabled={manageBusy || !EMAIL_REGEX.test(manageEmail)}
+                      className="h-11 w-full rounded-xl bg-[#a81b1e] text-white shadow-sm hover:bg-[#8f1518]"
+                    >
+                      {manageBusy ? "Sending…" : "Email me a code"}
+                    </Button>}
+                    {manageCodeSent && (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">
+                        <p className="font-semibold">Check your inbox</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-emerald-800">
+                          Enter the six-digit code sent to {manageEmail.trim()}.
+                        </p>
+                      </div>
+                    )}
+                    {manageMessage && manageError && (
+                      <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+                        {manageMessage}
+                      </p>
+                    )}
+                    {manageCodeSent && <div className="grid justify-items-center gap-2">
+                      <span>Six-digit code</span>
+                      <InputOTP
+                        aria-label="Six-digit verification code"
+                        pattern="[0-9]*"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        value={manageCode}
+                        onChange={(value) => {
+                          setManageCode(value);
+                          setManageError(false);
+                          setManageMessage("");
+                        }}
+                        disabled={manageBusy}
+                      >
+                        <InputOTPGroup className="gap-1.5 sm:gap-2">
+                          {Array.from({ length: 6 }, (_, index) => (
+                            <InputOTPSlot
+                              key={index}
+                              index={index}
+                              className="size-11 rounded-lg border border-gray-200 bg-white text-lg font-bold shadow-sm sm:size-12"
+                            />
+                          ))}
+                        </InputOTPGroup>
+                      </InputOTP>
+                    </div>}
+                    {manageCodeSent && <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        onClick={verifyManageCode}
+                        disabled={manageBusy || manageCode.length !== 6}
+                        className="h-11 flex-1 rounded-xl bg-[#a81b1e] text-white hover:bg-[#8f1518]"
+                      >
+                        {manageBusy ? "Verifying…" : "Verify and view booking"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setManageCodeSent(false);
+                          setManageCode("");
+                          setManageMessage("");
+                          setManageError(false);
+                          setManageError(false);
+                        }}
+                        disabled={manageBusy}
+                        className="h-11 rounded-xl border-gray-200 bg-white"
+                      >
+                        Change email
+                      </Button>
+                    </div>}
+                  </div>
+                )}
+              </div>
+
+              {!manageBookingOpen && <div className="grid gap-5">
               {/* STUDENT DETAILS */}
 
               <div className="rounded-2xl border border-gray-100 bg-gray-50/60 p-4 sm:p-5">
@@ -2471,6 +2843,7 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
                   </>
                 )}
               </Button>
+              </div>}
             </div>
           )}
 
@@ -2481,6 +2854,48 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
           {step === 2 && (
             <div className="grid gap-4">
               {/* MODE SUMMARY */}
+
+              {manageToken && selectedManagedBooking && (
+                <div className="grid gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-950">
+                  <div>
+                    <p className="font-semibold">Your current trial booking</p>
+                    <p className="mt-1">
+                      {selectedManagedBooking.studentName}: {selectedManagedBooking.trialDate
+                        ? new Date(`${selectedManagedBooking.trialDate}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })
+                        : "Schedule pending"}
+                      {selectedManagedBooking.trialTime ? ` at ${selectedManagedBooking.trialTime}` : ""}
+                      {` · ${selectedManagedBooking.trialMode === "offline" ? selectedManagedBooking.locationName : "Online"}`}
+                    </p>
+                    <p className="mt-1 text-xs text-green-800">Select a new available date and time below to reschedule.</p>
+                  </div>
+                  {managedBookings.length > 1 && (
+                    <label className="grid gap-1 text-xs font-semibold text-green-950">
+                      Choose which booking to manage
+                      <select
+                        value={selectedManagedBooking.id}
+                        onChange={(event) => chooseManagedBooking(event.target.value)}
+                        className="h-10 rounded-md border border-green-300 bg-white px-3 text-sm"
+                      >
+                        {managedBookings.map((booking) => (
+                          <option key={booking.id} value={booking.id}>
+                            {booking.studentName} · {booking.trialDate} {booking.trialTime}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <Button
+                    type="button"
+                    onClick={() => void connectGoogleCalendar()}
+                    disabled={calendarConnecting}
+                    className="h-10 w-full rounded-lg bg-white text-green-950 shadow-sm hover:bg-green-100"
+                  >
+                    <CalendarPlus className="mr-2 size-4" />
+                    {calendarConnecting ? "Connecting…" : "Add to Google Calendar"}
+                  </Button>
+                  {manageMessage && manageError && <p role="alert" className="text-sm text-red-700">{manageMessage}</p>}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
                 <div className="flex items-center gap-3">
@@ -2728,15 +3143,17 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
               {/* ACTIONS */}
 
               <div className="flex gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleBack}
-                  className="h-12 flex-1 rounded-full"
-                >
-                  <ArrowLeft className="mr-2 h-4 w-4" />
-                  Back
-                </Button>
+                {!manageToken && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleBack}
+                    className="h-12 flex-1 rounded-full"
+                  >
+                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    Back
+                  </Button>
+                )}
 
                 <Button
                   type="submit"
@@ -2750,13 +3167,15 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
                     (isManualSchedule &&
                       (!requestedTrialDate || !requestedTrialTime))
                   }
-                  className="h-12 flex-[2] rounded-full bg-[#a81b1e] text-white hover:bg-[#8f1518]"
+                  className={`h-12 rounded-full bg-[#a81b1e] text-white hover:bg-[#8f1518] ${manageToken ? "flex-1" : "flex-[2]"}`}
                 >
                   {submitting ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       Saving...
                     </>
+                  ) : manageToken ? (
+                    "Reschedule trial"
                   ) : isManualSchedule ? (
                     "Send preferred schedule"
                   ) : (
@@ -2791,6 +3210,22 @@ const HeroSection = ({ openRequest = 0 }: { openRequest?: number }) => {
               {successMessage}
             </p>
           </div>
+
+          {successTitle === "Booking Confirmed!" && calendarBooking && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void connectGoogleCalendar(calendarBooking.token)}
+              disabled={calendarConnecting}
+              className="h-11 w-full rounded-full border-green-700 text-green-800 hover:bg-green-50"
+            >
+              <CalendarPlus className="mr-2 size-4" />
+              {calendarConnecting ? "Connecting…" : "Add trial to Google Calendar"}
+            </Button>
+          )}
+          {calendarConnectMessage && successTitle === "Booking Confirmed!" && (
+            <p role="alert" className="text-sm text-red-700">{calendarConnectMessage}</p>
+          )}
 
           <div className="flex w-full flex-col gap-2">
             <Button

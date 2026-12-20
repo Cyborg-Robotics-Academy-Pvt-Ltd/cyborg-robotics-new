@@ -23,6 +23,7 @@ import {
   getTrialModeFromCoordinates,
 } from "@/lib/trial-location";
 import { getTrialAvailabilityOverride } from "@/lib/trial-availability-server";
+import { createTrialCalendarConnectToken } from "@/lib/google-calendar";
 
 import { sendTrialBookingEmails } from "@/lib/mailer";
 
@@ -614,6 +615,8 @@ export async function PATCH(
         success: true,
 
         id,
+
+        calendarConnectToken: await createTrialCalendarConnectToken(id, core.email),
 
         status: "new",
 

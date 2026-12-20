@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
 import {
   collection,
   doc,
@@ -23,6 +24,16 @@ import {
 } from "@/lib/free-trial-validation";
 import { getTrialModeFromCoordinates } from "@/lib/trial-location";
 import { getTrialAvailabilityOverride } from "@/lib/trial-availability-server";
+import {
+  createTrialCalendarConnectToken,
+  createGoogleAuthorizationUrl,
+  exchangeGoogleAuthorizationCode,
+  getGoogleCalendarRedirectUri,
+  GOOGLE_CALENDAR_SCOPE,
+  saveGoogleCalendarConnection,
+  sha256,
+  syncTrialBookingToGoogleCalendar,
+} from "@/lib/google-calendar";
 
 async function getAutomaticSalesAssignment() {
   try {
@@ -88,6 +99,91 @@ const PROGRAM_INTEREST_OPTIONS = new Set([
   "Camp",
   "Workshop",
 ]);
+
+async function startGoogleCalendarConnection(
+  request: Request,
+  body: Record<string, unknown>,
+) {
+  const managementToken = getTrimmedString(body.managementToken);
+  const calendarConnectToken = getTrimmedString(body.calendarConnectToken);
+  const registrationId = getTrimmedString(body.registrationId);
+  if ((!managementToken && !calendarConnectToken) || !registrationId ||
+      managementToken.length > 128 || calendarConnectToken.length > 128) {
+    return NextResponse.json(
+      { success: false, message: "Verify your email again before connecting Calendar." },
+      { status: 401 },
+    );
+  }
+
+  let sessionId: string | null = null;
+  let sessionEmail: string | null = null;
+  if (managementToken) {
+    sessionId = sha256(managementToken);
+    const sessionSnapshot = await adminDb.collection("trialManagementSessions").doc(sessionId).get();
+    const session = sessionSnapshot.data();
+    if (!session || Number(session.expiresAt) < Date.now()) {
+      return NextResponse.json(
+        { success: false, message: "Booking access expired. Verify your email again." },
+        { status: 401 },
+      );
+    }
+    sessionEmail = getTrimmedString(session.email).toLowerCase();
+  }
+
+  const registration = await adminDb
+    .collection("freeTrialRegistrations")
+    .doc(registrationId)
+    .get();
+  const booking = registration.data();
+  if (
+    !booking ||
+    (sessionEmail && getTrimmedString(booking.email).toLowerCase() !== sessionEmail) ||
+    !getTrimmedString(booking.trialDate) ||
+    !getTrimmedString(booking.trialTime)
+  ) {
+    return NextResponse.json(
+      { success: false, message: "The trial booking could not be found." },
+      { status: 404 },
+    );
+  }
+
+  let connectTokenId: string | null = null;
+  if (calendarConnectToken) {
+    connectTokenId = sha256(calendarConnectToken);
+    const tokenRef = adminDb.collection("trialCalendarConnectTokens").doc(connectTokenId);
+    const consumed = await adminDb.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(tokenRef);
+      const tokenData = snapshot.data();
+      if (!tokenData || Number(tokenData.expiresAt) < Date.now() ||
+          tokenData.registrationId !== registrationId ||
+          getTrimmedString(tokenData.email).toLowerCase() !== getTrimmedString(booking.email).toLowerCase()) {
+        return false;
+      }
+      return true;
+    });
+    if (!consumed) {
+      return NextResponse.json(
+        { success: false, message: "Calendar setup expired. Submit the booking again to retry." },
+        { status: 401 },
+      );
+    }
+  }
+
+  const state = randomBytes(32).toString("base64url");
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  await adminDb.collection("trialGoogleCalendarStates").doc(sha256(state)).set({
+    email: getTrimmedString(booking.email).toLowerCase(),
+    registrationId,
+    ...(sessionId ? { managementSessionId: sessionId } : {}),
+    ...(connectTokenId ? { connectTokenId } : {}),
+    expiresAt,
+    expireAt: new Date(expiresAt),
+  });
+
+  const callbackUrl = getGoogleCalendarRedirectUri();
+  const authorizationUrl = createGoogleAuthorizationUrl(state, callbackUrl);
+  return NextResponse.json({ success: true, authorizationUrl });
+}
 
 /* -------------------------------------------------------------------------- */
 /* NORMALIZE CACHE VALUE                                                     */
@@ -322,11 +418,17 @@ async function checkExistingEnquiry(
 
 export async function POST(req: Request) {
   let body: Record<string, unknown> = {};
+  let isCalendarConnection = false;
 
   try {
     console.log("🔥 FREE TRIAL API HIT");
 
     body = await req.json();
+    isCalendarConnection = body.action === "connect-google-calendar";
+
+    if (body.action === "connect-google-calendar") {
+      return await startGoogleCalendarConnection(req, body);
+    }
 
     console.log(
       "📦 RECEIVED DATA:",
@@ -839,6 +941,11 @@ export async function POST(req: Request) {
 
         id: registrationRef.id,
 
+        calendarConnectToken: registrationData.status === "booked" &&
+          getTrimmedString(registrationData.trialDate) && getTrimmedString(registrationData.trialTime)
+          ? await createTrialCalendarConnectToken(registrationRef.id, core.email)
+          : null,
+
         status: "new",
 
         trialMode:
@@ -858,6 +965,7 @@ export async function POST(req: Request) {
       },
     );
   } catch (error) {
+    if (isCalendarConnection) body = {};
     /* ====================================================================== */
     /* GENERAL ERROR                                                          */
     /* ====================================================================== */
@@ -885,5 +993,57 @@ export async function POST(req: Request) {
         status: 500,
       },
     );
+  }
+}
+
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const state = url.searchParams.get("state") ?? "";
+  const redirect = (status: string) => {
+    const destination = new URL("/free-trial", url.origin);
+    destination.searchParams.set("calendar", status);
+    return NextResponse.redirect(destination);
+  };
+
+  if (!state || state.length > 128) return redirect("error");
+
+  try {
+    const stateRef = adminDb.collection("trialGoogleCalendarStates").doc(sha256(state));
+    const savedState = await adminDb.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(stateRef);
+      const data = snapshot.data();
+      transaction.delete(stateRef);
+      if (!data || Number(data.expiresAt) < Date.now()) return null;
+      return data;
+    });
+    if (!savedState) return redirect("error");
+    if (url.searchParams.has("error")) return redirect("cancelled");
+
+    if (savedState.managementSessionId) {
+      const sessionSnapshot = await adminDb.collection("trialManagementSessions")
+        .doc(String(savedState.managementSessionId)).get();
+      const session = sessionSnapshot.data();
+      if (!session || Number(session.expiresAt) < Date.now()) return redirect("error");
+    } else if (!savedState.connectTokenId) {
+      return redirect("error");
+    }
+
+    const registrationId = String(savedState.registrationId);
+    const registrationSnapshot = await adminDb.collection("freeTrialRegistrations").doc(registrationId).get();
+    const registration = registrationSnapshot.data();
+    const email = String(savedState.email);
+    if (!registration || getTrimmedString(registration.email).toLowerCase() !== email) return redirect("error");
+
+    const code = url.searchParams.get("code");
+    if (!code) return redirect("error");
+    const callbackUrl = getGoogleCalendarRedirectUri();
+    const tokens = await exchangeGoogleAuthorizationCode(code, callbackUrl);
+    if (tokens.scope && !tokens.scope.split(" ").includes(GOOGLE_CALENDAR_SCOPE)) return redirect("error");
+    await saveGoogleCalendarConnection(email, tokens.refresh_token);
+    await syncTrialBookingToGoogleCalendar(email, registrationId, registration);
+    return redirect("connected");
+  } catch (error) {
+    console.error("Google Calendar connection failed:", error instanceof Error ? error.message : "Unknown error");
+    return redirect("error");
   }
 }

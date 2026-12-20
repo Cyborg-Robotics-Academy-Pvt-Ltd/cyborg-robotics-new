@@ -83,7 +83,7 @@ const Page = () => {
     isPaged,
     hasNextPage,
     goToNextPage,
-    setRequireFullFeed,
+    refresh: refreshRegistrations,
     updateStatus,
     updateSalesSelectedCenter,
     rescheduleTrial,
@@ -100,6 +100,9 @@ const Page = () => {
   } = useTrialRegistrations({
     page: currentPage,
     pageSize: enquiriesPerPage,
+  }, {
+    enabled: urlStateReady,
+    requireFullFeed: true,
   });
 
   const {
@@ -125,7 +128,6 @@ const Page = () => {
     filtered: matchingRegistrations,
     locationCounts,
     hasActiveFilters: hasRegistrationFilters,
-    clearFilters,
     setSortField,
     setSortDir,
   } = useRegistrationFilters(registrations, dateRange);
@@ -133,17 +135,6 @@ const Page = () => {
   const filtered = matchingRegistrations;
   const hasActiveFilters =
     hasRegistrationFilters || datePreset !== "all";
-
-  const requireFullRegistrationFeed =
-    activeView === "analytics" ||
-    hasActiveFilters ||
-    locationFilter !== "all" ||
-    sortField !== "createdAt" ||
-    sortDir !== "desc";
-
-  useEffect(() => {
-    setRequireFullFeed(requireFullRegistrationFeed);
-  }, [requireFullRegistrationFeed, setRequireFullFeed]);
 
   useEffect(() => {
     const readUrlState = () => {
@@ -383,20 +374,13 @@ const Page = () => {
     if (canDelete) setDeleteTarget(registration);
   };
 
-  const clearAllFilters = () => {
-    clearFilters();
-    setDatePreset("all");
-    setCustomStart("");
-    setCustomEnd("");
-  };
-
   const applySavedView = (view: "needs-slot" | "today") => {
-    clearAllFilters();
     if (view === "needs-slot") setStatusFilter("not-booked");
     if (view === "today") setTrialDateFilter(istYmd(new Date()));
+    setCurrentPage(1);
   };
 
-  const refreshPage = () => window.location.reload();
+  const refreshPage = refreshRegistrations;
 
   /**
    * Whether the Counsellor Remark / Close Remark columns should
@@ -439,7 +423,7 @@ const Page = () => {
 
   /* LOADING */
 
-  if (loading) {
+  if (loading && registrations.length === 0) {
     return (
       <div className="min-h-[400px] bg-stone-50 p-6" aria-busy="true" aria-label="Loading enquiries">
         <div className="mx-auto max-w-7xl space-y-4">
@@ -459,7 +443,7 @@ const Page = () => {
 
   /* ERROR */
 
-  if (error) {
+  if (error && registrations.length === 0) {
     return (
       <div className="flex min-h-[400px] flex-col items-center justify-center gap-3 bg-stone-50 px-4 text-center">
         <AlertTriangle aria-hidden className="h-7 w-7 text-red-600" />
@@ -555,26 +539,25 @@ const Page = () => {
             locationFilter={locationFilter}
             onLocationChange={changeMode}
             datePreset={datePreset}
-            onDatePresetChange={setDatePreset}
+            onDatePresetChange={(value) => { setDatePreset(value); setCurrentPage(1); }}
             dateStart={customStart}
-            onDateStartChange={setCustomStart}
+            onDateStartChange={(value) => { setCustomStart(value); setCurrentPage(1); }}
             dateEnd={customEnd}
-            onDateEndChange={setCustomEnd}
+            onDateEndChange={(value) => { setCustomEnd(value); setCurrentPage(1); }}
             searchTerm={searchTerm}
-            onSearchChange={setSearchTerm}
+            onSearchChange={(value) => { setSearchTerm(value); setCurrentPage(1); }}
             statusFilter={statusFilter}
-            onStatusChange={setStatusFilter}
+            onStatusChange={(value) => { setStatusFilter(value); setCurrentPage(1); }}
             centerFilter={centerFilter}
-            onCenterChange={setCenterFilter}
+            onCenterChange={(value) => { setCenterFilter(value); setCurrentPage(1); }}
             leadTempFilter={leadTempFilter}
-            onLeadTempChange={setLeadTempFilter}
+            onLeadTempChange={(value) => { setLeadTempFilter(value); setCurrentPage(1); }}
             leadOutcomeFilter={leadOutcomeFilter}
-            onLeadOutcomeChange={setLeadOutcomeFilter}
+            onLeadOutcomeChange={(value) => { setLeadOutcomeFilter(value); setCurrentPage(1); }}
             trialDateFilter={trialDateFilter}
-            onTrialDateChange={setTrialDateFilter}
+            onTrialDateChange={(value) => { setTrialDateFilter(value); setCurrentPage(1); }}
             followUpDateFilter={followUpDateFilter}
-            onFollowUpDateChange={setFollowUpDateFilter}
-            onClearFilters={clearAllFilters}
+            onFollowUpDateChange={(value) => { setFollowUpDateFilter(value); setCurrentPage(1); }}
           />
         </div>
 
@@ -606,15 +589,6 @@ const Page = () => {
                 : "Nothing matches your search or filter."}
             </p>
 
-            {registrations.length > 0 && hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="text-sm font-medium text-red-600 hover:text-red-700"
-              >
-                Clear filters
-              </button>
-            )}
           </div>
         ) : (
           <>
@@ -742,11 +716,13 @@ const Page = () => {
         onUpdate={updateFollowUp}
       />
 
-      <ActivityDialog
-        open={activityOpen}
-        onOpenChange={setActivityOpen}
-        registrations={registrations}
-      />
+      {activityOpen && (
+        <ActivityDialog
+          open={activityOpen}
+          onOpenChange={setActivityOpen}
+          registrations={registrations}
+        />
+      )}
 
       {canDelete && (
         <DeleteAlertDialog

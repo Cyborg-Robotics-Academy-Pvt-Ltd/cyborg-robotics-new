@@ -33,6 +33,8 @@ function getRegistrationDate(registration: TrialRegistration) {
 }
 
 function matchesDateRange(registration: TrialRegistration, range: DateRange) {
+  if (!range.start && !range.end) return true;
+
   const date = getRegistrationDate(registration);
   return (!range.start || date >= range.start) && (!range.end || date <= range.end);
 }
@@ -45,6 +47,20 @@ function matchesStatusFilter(registration: TrialRegistration, statusFilter: stri
   // An empty status is shown as blank in the status column, so it must not
   // be treated as Booked when applying the Booked filter.
   return (registration.status || "").toLowerCase() === statusFilter.toLowerCase();
+}
+
+function matchesLeadTemp(registration: TrialRegistration, filter: LeadTempFilter) {
+  const value = typeof registration.leadTemp === "string" && registration.leadTemp
+    ? registration.leadTemp
+    : "warm";
+  return value.toLowerCase() === filter.toLowerCase();
+}
+
+function matchesLeadOutcome(registration: TrialRegistration, filter: LeadOutcomeFilter) {
+  const value = typeof registration.leadOutcome === "string" && registration.leadOutcome
+    ? registration.leadOutcome
+    : "opened";
+  return value.toLowerCase() === filter.toLowerCase();
 }
 
 export function useRegistrationFilters(
@@ -84,9 +100,10 @@ export function useRegistrationFilters(
   /* LOCATION COUNTS */
 
   const locationCounts = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
     const matchingWithoutLocation = registrations.filter((registration) => {
       if (!matchesDateRange(registration, dateRange)) return false;
-      if (trialDateFilter) return registration.trialDate === trialDateFilter;
+      if (trialDateFilter && registration.trialDate !== trialDateFilter) return false;
 
       if (
         centerFilter !== "all" &&
@@ -100,12 +117,12 @@ export function useRegistrationFilters(
 
       if (
         leadTempFilter !== "all" &&
-        (registration.leadTemp || "warm").toLowerCase() !== leadTempFilter.toLowerCase()
+        !matchesLeadTemp(registration, leadTempFilter)
       ) return false;
 
       if (
         leadOutcomeFilter !== "all" &&
-        (registration.leadOutcome || "opened").toLowerCase() !== leadOutcomeFilter.toLowerCase()
+        !matchesLeadOutcome(registration, leadOutcomeFilter)
       ) return false;
 
       if (
@@ -113,8 +130,7 @@ export function useRegistrationFilters(
         registration.nextFollowUpDate !== followUpDateFilter
       ) return false;
 
-      if (searchTerm.trim()) {
-        const term = searchTerm.trim().toLowerCase();
+      if (term) {
         const displayLocation = getDisplayLocation(registration).toLowerCase();
         const mode = getLocationType(registration);
         const matchesSearch =
@@ -163,90 +179,34 @@ export function useRegistrationFilters(
   /* FILTER + SORT */
 
   const filtered = useMemo(() => {
-    let rows = trialDateFilter
-      ? sortedRegistrations.filter(
-          (registration) => registration.trialDate === trialDateFilter,
-        )
-      : [...sortedRegistrations];
+    const term = searchTerm.trim().toLowerCase();
 
-    rows = rows.filter((registration) => matchesDateRange(registration, dateRange));
+    return sortedRegistrations.filter((registration) => {
+      if (!matchesDateRange(registration, dateRange)) return false;
+      if (trialDateFilter && registration.trialDate !== trialDateFilter) return false;
+      if (locationFilter !== "all" && getLocationType(registration) !== locationFilter) return false;
+      if (centerFilter !== "all" && getRegistrationCenter(registration) !== centerFilter) return false;
+      if (statusFilter !== "all" && !matchesStatusFilter(registration, statusFilter)) return false;
+      if (leadTempFilter !== "all" && !matchesLeadTemp(registration, leadTempFilter)) return false;
+      if (leadOutcomeFilter !== "all" && !matchesLeadOutcome(registration, leadOutcomeFilter)) return false;
+      if (followUpDateFilter && registration.nextFollowUpDate !== followUpDateFilter) return false;
 
-    // A selected trial date is a direct slot lookup. Other enquiry filters
-    // must not hide registrations booked for that date (including reschedules).
-    if (!trialDateFilter) {
-      /* LOCATION */
-
-      if (locationFilter !== "all") {
-        rows = rows.filter(
-          (registration) => getLocationType(registration) === locationFilter,
-        );
+      if (term) {
+        const displayLocation = getDisplayLocation(registration).toLowerCase();
+        const mode = getLocationType(registration);
+        const matchesSearch =
+          registration.studentName?.toLowerCase().includes(term) ||
+          registration.email?.toLowerCase().includes(term) ||
+          registration.contactNumber?.includes(term) ||
+          registration.remark?.toLowerCase().includes(term) ||
+          registration.location?.toLowerCase().includes(term) ||
+          displayLocation.includes(term) ||
+          mode.includes(term);
+        if (!matchesSearch) return false;
       }
 
-      if (centerFilter !== "all") {
-        rows = rows.filter(
-          (registration) => getRegistrationCenter(registration) === centerFilter,
-        );
-      }
-
-      /* STATUS */
-
-      if (statusFilter !== "all") {
-        rows = rows.filter((registration) =>
-          matchesStatusFilter(registration, statusFilter),
-        );
-      }
-
-      /* LEAD TEMP */
-
-      if (leadTempFilter !== "all") {
-        rows = rows.filter(
-          (registration) =>
-            (registration.leadTemp || "warm").toLowerCase() ===
-            leadTempFilter.toLowerCase(),
-        );
-      }
-
-      /* LEAD OUTCOME */
-
-      if (leadOutcomeFilter !== "all") {
-        rows = rows.filter(
-          (registration) =>
-            (registration.leadOutcome || "opened").toLowerCase() ===
-            leadOutcomeFilter.toLowerCase(),
-        );
-      }
-
-      /* NEXT FOLLOW-UP DATE */
-
-      if (followUpDateFilter) {
-        rows = rows.filter(
-          (registration) => registration.nextFollowUpDate === followUpDateFilter,
-        );
-      }
-
-      /* SEARCH */
-
-      if (searchTerm.trim()) {
-        const term = searchTerm.trim().toLowerCase();
-
-        rows = rows.filter((registration) => {
-          const displayLocation = getDisplayLocation(registration).toLowerCase();
-          const mode = getLocationType(registration);
-
-          return (
-            registration.studentName?.toLowerCase().includes(term) ||
-            registration.email?.toLowerCase().includes(term) ||
-            registration.contactNumber?.includes(term) ||
-            registration.remark?.toLowerCase().includes(term) ||
-            registration.location?.toLowerCase().includes(term) ||
-            displayLocation.includes(term) ||
-            mode.includes(term)
-          );
-        });
-      }
-    }
-
-    return rows;
+      return true;
+    });
   }, [
     sortedRegistrations,
     dateRange,

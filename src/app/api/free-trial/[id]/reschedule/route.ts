@@ -17,6 +17,7 @@ import {
   sendTrialBookingEmails,
   sendTrialRescheduleEmails,
 } from "@/lib/mailer";
+import { syncTrialBookingToGoogleCalendar } from "@/lib/google-calendar";
 
 export async function PATCH(
   req: Request,
@@ -227,6 +228,19 @@ export async function PATCH(
         }
       } catch (mailError) {
         console.error("Unable to send trial booking email:", id, mailError);
+      }
+      try {
+        if (typeof registration.email === "string" && registration.email) {
+          await syncTrialBookingToGoogleCalendar(registration.email, id, {
+            ...registration,
+            trialDate: date,
+            trialTime: time,
+            trialMode,
+            locationName,
+          });
+        }
+      } catch (calendarError) {
+        console.error("Unable to update Google Calendar trial event:", calendarError instanceof Error ? calendarError.message : "Unknown error");
       }
     });
 

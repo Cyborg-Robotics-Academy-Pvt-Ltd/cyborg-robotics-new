@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Calendar,
   CalendarClock,
@@ -27,7 +28,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import {
   CenterFilter,
@@ -70,7 +70,6 @@ type Props = {
   onTrialDateChange: (value: string) => void;
   followUpDateFilter: string;
   onFollowUpDateChange: (value: string) => void;
-  onClearFilters: () => void;
 };
 
 const CONTROL =
@@ -80,6 +79,13 @@ const ACTIVE_CONTROL =
 const ACTIVE_INPUT_CONTROL =
   "border-red-300 bg-red-50/60 text-red-800 hover:border-red-400";
 const FILTER_OPTION_COUNT = 5;
+const CalendarPicker = dynamic(
+  () => import("@/components/ui/calendar").then((module) => module.Calendar),
+  {
+    ssr: false,
+    loading: () => <div aria-busy="true" style={{ minHeight: 320 }} />,
+  },
+);
 const CHIP =
   "inline-flex max-w-full items-center gap-1.5 rounded-full border border-red-800 bg-red-800 py-1 pl-2.5 pr-1 text-xs text-white";
 
@@ -204,35 +210,9 @@ export function FilterBar({
   onTrialDateChange,
   followUpDateFilter,
   onFollowUpDateChange,
-  onClearFilters,
 }: Props) {
   const [searchDraft, setSearchDraft] = useState(searchTerm);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [draftStatusFilter, setDraftStatusFilter] = useState(statusFilter);
-  const [draftLeadTempFilter, setDraftLeadTempFilter] = useState(leadTempFilter);
-  const [draftLeadOutcomeFilter, setDraftLeadOutcomeFilter] = useState(leadOutcomeFilter);
-  const [draftTrialDateFilter, setDraftTrialDateFilter] = useState(trialDateFilter);
-  const [draftFollowUpDateFilter, setDraftFollowUpDateFilter] = useState(followUpDateFilter);
-
-  const setFilterMenuOpen = (open: boolean) => {
-    if (open) {
-      setDraftStatusFilter(statusFilter);
-      setDraftLeadTempFilter(leadTempFilter);
-      setDraftLeadOutcomeFilter(leadOutcomeFilter);
-      setDraftTrialDateFilter(trialDateFilter);
-      setDraftFollowUpDateFilter(followUpDateFilter);
-    }
-    setFiltersOpen(open);
-  };
-
-  const applyAdditionalFilters = () => {
-    onStatusChange(draftStatusFilter);
-    onLeadTempChange(draftLeadTempFilter);
-    onLeadOutcomeChange(draftLeadOutcomeFilter);
-    onTrialDateChange(draftTrialDateFilter);
-    onFollowUpDateChange(draftFollowUpDateFilter);
-    setFiltersOpen(false);
-  };
 
   useEffect(() => {
     setSearchDraft(searchTerm);
@@ -240,7 +220,7 @@ export function FilterBar({
 
   useEffect(() => {
     if (searchDraft === searchTerm) return;
-    const timer = window.setTimeout(() => onSearchChange(searchDraft), 300);
+    const timer = window.setTimeout(() => onSearchChange(searchDraft), 400);
     return () => window.clearTimeout(timer);
   }, [searchDraft, searchTerm, onSearchChange]);
 
@@ -385,7 +365,7 @@ export function FilterBar({
           </SelectContent>
         </Select>
 
-        <Popover open={filtersOpen} onOpenChange={setFilterMenuOpen}>
+        <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
           <PopoverTrigger asChild>
             <button
               type="button"
@@ -410,12 +390,12 @@ export function FilterBar({
             <p className="text-sm font-semibold text-stone-900">
               More filters
             </p>
-            <Select value={draftStatusFilter} onValueChange={setDraftStatusFilter}>
+            <Select value={statusFilter} onValueChange={onStatusChange}>
               <FilterTrigger
                 icon={CircleDot}
                 label="Filter by trial status"
                 placeholder="All statuses"
-                active={draftStatusFilter !== "all"}
+                active={statusFilter !== "all"}
               />
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
@@ -427,14 +407,14 @@ export function FilterBar({
               </SelectContent>
             </Select>
             <Select
-              value={draftLeadTempFilter}
-              onValueChange={(value) => setDraftLeadTempFilter(value as LeadTempFilter)}
+              value={leadTempFilter}
+              onValueChange={(value) => onLeadTempChange(value as LeadTempFilter)}
             >
               <FilterTrigger
                 icon={Thermometer}
                 label="Filter by lead temperature"
                 placeholder="All temps"
-                active={draftLeadTempFilter !== "all"}
+                active={leadTempFilter !== "all"}
               />
               <SelectContent>
                 <SelectItem value="all">All temps</SelectItem>
@@ -446,14 +426,14 @@ export function FilterBar({
               </SelectContent>
             </Select>
             <Select
-              value={draftLeadOutcomeFilter}
-              onValueChange={(value) => setDraftLeadOutcomeFilter(value as LeadOutcomeFilter)}
+              value={leadOutcomeFilter}
+              onValueChange={(value) => onLeadOutcomeChange(value as LeadOutcomeFilter)}
             >
               <FilterTrigger
                 icon={Target}
                 label="Filter by lead outcome"
                 placeholder="All outcomes"
-                active={draftLeadOutcomeFilter !== "all"}
+                active={leadOutcomeFilter !== "all"}
               />
               <SelectContent>
                 <SelectItem value="all">All outcomes</SelectItem>
@@ -469,14 +449,14 @@ export function FilterBar({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <DateFilter
                 label="Trial slot date"
-                value={draftTrialDateFilter}
-                onChange={setDraftTrialDateFilter}
+                value={trialDateFilter}
+                onChange={onTrialDateChange}
                 icon={Calendar}
               />
               <DateFilter
                 label="Follow-up date"
-                value={draftFollowUpDateFilter}
-                onChange={setDraftFollowUpDateFilter}
+                value={followUpDateFilter}
+                onChange={onFollowUpDateChange}
                 icon={CalendarClock}
               />
             </div>
@@ -486,14 +466,7 @@ export function FilterBar({
                 onClick={() => setFiltersOpen(false)}
                 className="inline-flex h-9 items-center rounded-md border border-stone-200 bg-white px-3 text-sm font-medium text-stone-600 hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
               >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={applyAdditionalFilters}
-                className="inline-flex h-9 items-center rounded-md bg-red-800 px-3 text-sm font-medium text-white hover:bg-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
-              >
-                Apply filters
+                Done
               </button>
             </div>
           </PopoverContent>
@@ -535,13 +508,6 @@ export function FilterBar({
               </button>
             </span>
           ))}
-          <button
-            type="button"
-            onClick={onClearFilters}
-            className="rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
-          >
-            Clear all
-          </button>
         </div>
       )}
     </div>

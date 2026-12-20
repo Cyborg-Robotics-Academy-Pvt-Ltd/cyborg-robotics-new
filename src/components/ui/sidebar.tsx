@@ -193,6 +193,9 @@ const SidebarLinkComponent = ({
     >
       <Link
         href={link.href}
+        aria-label={link.label}
+        aria-current={isActive ? "page" : undefined}
+        title={!open ? link.label : undefined}
         prefetch={
           link.href === "/admin-dashboard/trial-availability" ||
           link.href === "/enquire-form" ||
@@ -201,7 +204,7 @@ const SidebarLinkComponent = ({
             : undefined
         }
         className={cn(
-          "relative flex items-center group/sidebar py-2 ",
+          "relative flex min-h-11 items-center group/sidebar py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 ",
           open ? "justify-start gap-2 pl-3" : "justify-center gap-0 pl-0",
           isActive && "bg-red-200 rounded-md",
           "transition-colors duration-200",

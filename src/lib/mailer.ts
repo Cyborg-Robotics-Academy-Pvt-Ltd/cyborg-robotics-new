@@ -340,3 +340,24 @@ export async function sendTrialRescheduleEmails(data: TrialBookingEmailData) {
 
   await Promise.allSettled([parentMail, adminMail]);
 }
+
+export async function sendTrialBookingManagementCode(email: string, code: string) {
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    throw new Error("Email is not configured.");
+  }
+
+  await transporter.sendMail({
+    from: `"Cyborg Robotics Academy" <${process.env.EMAIL_USER}>`,
+    to: email,
+    subject: "Your trial booking verification code",
+    text: `Your Cyborg Robotics trial booking verification code is ${code}. It expires in 10 minutes. If you did not request this code, you can ignore this email.`,
+    html: emailShell(`
+      <tr><td style="background:${BRAND_RED};padding:28px;text-align:center;"><h1 style="margin:0;color:#fff;font-size:22px;">Verify your booking</h1></td></tr>
+      <tr><td style="padding:32px;color:#444;font-size:15px;line-height:1.6;">
+        <p>Use this code to view and manage your free trial booking:</p>
+        <p style="margin:24px 0;text-align:center;font-size:30px;font-weight:800;letter-spacing:0.25em;color:${BRAND_RED};">${escapeHtml(code)}</p>
+        <p>This code expires in 10 minutes. If you did not request it, you can ignore this email.</p>
+      </td></tr>
+    `),
+  });
+}

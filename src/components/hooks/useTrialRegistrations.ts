@@ -52,7 +52,49 @@ let registrationCountCache: {
   counts: { all: number; online: number; offline: number };
   cachedAt: number;
 } | null = null;
+let registrationCountRequest: Promise<{
+  all: number;
+  online: number;
+  offline: number;
+}> | null = null;
 const REGISTRATION_COUNT_CACHE_TTL_MS = 15_000;
+
+function getRegistrationCounts() {
+  const now = Date.now();
+  if (
+    registrationCountCache &&
+    now - registrationCountCache.cachedAt < REGISTRATION_COUNT_CACHE_TTL_MS
+  ) {
+    return Promise.resolve(registrationCountCache.counts);
+  }
+  if (registrationCountRequest) return registrationCountRequest;
+
+  registrationCountRequest = Promise.all([
+    getCountFromServer(
+      query(collection(db, COLLECTION), orderBy("createdAt", "desc")),
+    ),
+    getCountFromServer(
+      query(collection(db, COLLECTION), where("trialMode", "==", "online")),
+    ),
+    getCountFromServer(
+      query(collection(db, COLLECTION), where("trialMode", "==", "offline")),
+    ),
+  ])
+    .then(([allSnapshot, onlineSnapshot, offlineSnapshot]) => {
+      const counts = {
+        all: allSnapshot.data().count,
+        online: onlineSnapshot.data().count,
+        offline: offlineSnapshot.data().count,
+      };
+      registrationCountCache = { counts, cachedAt: Date.now() };
+      return counts;
+    })
+    .finally(() => {
+      registrationCountRequest = null;
+    });
+
+  return registrationCountRequest;
+}
 
 function publishRegistrationFeed(state: RegistrationFeedState) {
   registrationFeedState = state;
@@ -118,6 +160,14 @@ function stopIdleRegistrationFeed() {
 
   stopRegistrationFeed?.();
   stopRegistrationFeed = null;
+}
+
+function refreshRegistrationFeed() {
+  if (!stopRegistrationFeed) return;
+  stopRegistrationFeed();
+  stopRegistrationFeed = null;
+  publishRegistrationFeed({ ...registrationFeedState, loading: true, error: "" });
+  startRegistrationFeed();
 }
 
 async function getAuthToken(): Promise<string> {
@@ -256,7 +306,7 @@ function mapRegistration(
 export function useTrialRegistrations(pagination?: {
   page: number;
   pageSize: number;
-}) {
+}, options?: { enabled?: boolean; requireFullFeed?: boolean }) {
   const page = pagination?.page ?? 1;
   const pageSize = pagination?.pageSize ?? 25;
   const [registrations, setRegistrations] = useState<TrialRegistration[]>([]);
@@ -265,13 +315,16 @@ export function useTrialRegistrations(pagination?: {
   const [totalCount, setTotalCount] = useState(0);
   const [modeCounts, setModeCounts] = useState({ all: 0, online: 0, offline: 0 });
   const [hasNextPage, setHasNextPage] = useState(false);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const enabled = options?.enabled ?? true;
   const [requireFullFeed, setRequireFullFeed] = useState(!pagination);
+  const effectiveRequireFullFeed = options?.requireFullFeed ?? requireFullFeed;
   const pageCursors = useRef(new Map<number, QueryDocumentSnapshot<DocumentData>>());
   const currentPageLastDocument = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const pageCursorsPageSize = useRef(pageSize);
   const canUsePagedFeed =
     Boolean(pagination) &&
-    !requireFullFeed;
+    !effectiveRequireFullFeed;
 
   useEffect(() => {
     if (pageCursorsPageSize.current === pageSize) return;
@@ -283,58 +336,34 @@ export function useTrialRegistrations(pagination?: {
   /* REAL-TIME REGISTRATIONS */
 
   useEffect(() => {
+    if (!enabled) return;
     if (canUsePagedFeed) {
       stopIdleRegistrationFeed();
       setLoading(true);
       setError("");
+      // The previous full-feed result can be much larger than one page.
+      // Clear it before switching the consumer into paged rendering so the
+      // table never briefly mounts every registration during the transition.
+      setRegistrations([]);
 
       let cancelled = false;
       let stop: (() => void) | null = null;
-      const now = Date.now();
+      let stopWarmFullFeed: (() => void) | null = null;
+      let warmFullFeedTimer: ReturnType<typeof setTimeout> | null = null;
       let pageReady = false;
-      let countsReady = false;
       const finishLoading = () => {
-        if (pageReady && countsReady) setLoading(false);
+        if (pageReady) setLoading(false);
       };
-      if (
-        registrationCountCache &&
-        now - registrationCountCache.cachedAt < REGISTRATION_COUNT_CACHE_TTL_MS
-      ) {
-        setTotalCount(registrationCountCache.counts.all);
-        setModeCounts(registrationCountCache.counts);
-        countsReady = true;
-      } else {
-        Promise.all([
-          getCountFromServer(
-            query(collection(db, COLLECTION), orderBy("createdAt", "desc")),
-          ),
-          getCountFromServer(
-            query(collection(db, COLLECTION), where("trialMode", "==", "online")),
-          ),
-          getCountFromServer(
-            query(collection(db, COLLECTION), where("trialMode", "==", "offline")),
-          ),
-        ])
-          .then(([allSnapshot, onlineSnapshot, offlineSnapshot]) => {
-            if (cancelled) return;
-            const counts = {
-              all: allSnapshot.data().count,
-              online: onlineSnapshot.data().count,
-              offline: offlineSnapshot.data().count,
-            };
-            registrationCountCache = { counts, cachedAt: Date.now() };
-            setTotalCount(counts.all);
-            setModeCounts(counts);
-            countsReady = true;
-            finishLoading();
-          })
-          .catch((err) => {
-            if (cancelled) return;
-            console.error("Error counting registrations:", err);
-            countsReady = true;
-            finishLoading();
-          });
-      }
+      void getRegistrationCounts()
+        .then((counts) => {
+          if (cancelled) return;
+          setTotalCount(counts.all);
+          setModeCounts(counts);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.error("Error counting registrations:", err);
+        });
 
       const listenToPage = async () => {
         let cursor = page === 1 ? null : pageCursors.current.get(page) || null;
@@ -374,6 +403,17 @@ export function useTrialRegistrations(pagination?: {
             setTotalCount((current) => current || snapshot.size);
             pageReady = true;
             finishLoading();
+
+            // Warm the shared full feed after the visible page is ready. The
+            // table stays paged while this snapshot loads, and global filters
+            // can reuse its live data instead of starting a second slow read.
+            if (!stopWarmFullFeed && !warmFullFeedTimer) {
+              warmFullFeedTimer = window.setTimeout(() => {
+                warmFullFeedTimer = null;
+                if (cancelled || stopWarmFullFeed) return;
+                stopWarmFullFeed = subscribeToRegistrationFeed(() => {});
+              }, 0);
+            }
           },
           (err) => {
             console.error("Error fetching registrations page:", err);
@@ -383,15 +423,22 @@ export function useTrialRegistrations(pagination?: {
         );
       };
 
-      void listenToPage().catch((err) => {
-        if (cancelled) return;
-        console.error("Error preparing registrations page:", err);
-        setError("Failed to load registrations.");
-        setLoading(false);
-      });
+      // Deferring setup lets React's development Strict Mode cleanup cancel
+      // the first replay before it opens a Firestore listener.
+      const listenerStartTimer = window.setTimeout(() => {
+        void listenToPage().catch((err) => {
+          if (cancelled) return;
+          console.error("Error preparing registrations page:", err);
+          setError("Failed to load registrations.");
+          setLoading(false);
+        });
+      }, 0);
 
       return () => {
         cancelled = true;
+        window.clearTimeout(listenerStartTimer);
+        if (warmFullFeedTimer) window.clearTimeout(warmFullFeedTimer);
+        stopWarmFullFeed?.();
         stop?.();
       };
     }
@@ -408,7 +455,15 @@ export function useTrialRegistrations(pagination?: {
       });
       setHasNextPage(false);
     });
-  }, [canUsePagedFeed, page, pageSize]);
+  }, [canUsePagedFeed, enabled, page, pageSize, refreshVersion]);
+
+  const refresh = useCallback(() => {
+    if (canUsePagedFeed) {
+      setRefreshVersion((version) => version + 1);
+    } else {
+      refreshRegistrationFeed();
+    }
+  }, [canUsePagedFeed]);
 
   const goToNextPage = useCallback(() => {
     if (!currentPageLastDocument.current) return false;
@@ -830,6 +885,7 @@ export function useTrialRegistrations(pagination?: {
     hasNextPage,
     goToNextPage,
     setRequireFullFeed,
+    refresh,
     updateStatus,
     updateSalesSelectedCenter,
     rescheduleTrial,
