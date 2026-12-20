@@ -47,7 +47,7 @@ let registrationFeedState: RegistrationFeedState = {
   error: "",
 };
 let stopRegistrationFeed: (() => void) | null = null;
-let registrationFeedStopTimer: ReturnType<typeof setTimeout> | null = null;
+let registrationFeedStopTimer: number | null = null;
 let registrationCountCache: {
   counts: { all: number; online: number; offline: number };
   cachedAt: number;
@@ -129,7 +129,7 @@ function subscribeToRegistrationFeed(
   subscriber: (state: RegistrationFeedState) => void,
 ) {
   if (registrationFeedStopTimer) {
-    clearTimeout(registrationFeedStopTimer);
+    window.clearTimeout(registrationFeedStopTimer);
     registrationFeedStopTimer = null;
   }
 
@@ -141,7 +141,7 @@ function subscribeToRegistrationFeed(
     registrationFeedSubscribers.delete(subscriber);
     if (registrationFeedSubscribers.size || registrationFeedStopTimer) return;
 
-    registrationFeedStopTimer = setTimeout(() => {
+    registrationFeedStopTimer = window.setTimeout(() => {
       registrationFeedStopTimer = null;
       if (registrationFeedSubscribers.size) return;
       stopRegistrationFeed?.();
@@ -154,7 +154,7 @@ function stopIdleRegistrationFeed() {
   if (registrationFeedSubscribers.size) return;
 
   if (registrationFeedStopTimer) {
-    clearTimeout(registrationFeedStopTimer);
+    window.clearTimeout(registrationFeedStopTimer);
     registrationFeedStopTimer = null;
   }
 
@@ -275,9 +275,9 @@ function mapRegistration(
     // do not present those leads as booked.
     status:
       data.status === "show" ||
-      data.status === "no-show" ||
-      data.status === "reschedule" ||
-      data.status === "cancelled"
+        data.status === "no-show" ||
+        data.status === "reschedule" ||
+        data.status === "cancelled"
         ? data.status
         : data.trialDate && data.trialTime
           ? "booked"
@@ -349,7 +349,7 @@ export function useTrialRegistrations(pagination?: {
       let cancelled = false;
       let stop: (() => void) | null = null;
       let stopWarmFullFeed: (() => void) | null = null;
-      let warmFullFeedTimer: ReturnType<typeof setTimeout> | null = null;
+      let warmFullFeedTimer: number | null = null;
       let pageReady = false;
       const finishLoading = () => {
         if (pageReady) setLoading(false);
@@ -411,7 +411,7 @@ export function useTrialRegistrations(pagination?: {
               warmFullFeedTimer = window.setTimeout(() => {
                 warmFullFeedTimer = null;
                 if (cancelled || stopWarmFullFeed) return;
-                stopWarmFullFeed = subscribeToRegistrationFeed(() => {});
+                stopWarmFullFeed = subscribeToRegistrationFeed(() => { });
               }, 0);
             }
           },
@@ -425,7 +425,7 @@ export function useTrialRegistrations(pagination?: {
 
       // Deferring setup lets React's development Strict Mode cleanup cancel
       // the first replay before it opens a Firestore listener.
-      const listenerStartTimer = window.setTimeout(() => {
+      const listenerStartTimer: number = window.setTimeout(() => {
         void listenToPage().catch((err) => {
           if (cancelled) return;
           console.error("Error preparing registrations page:", err);
@@ -581,12 +581,12 @@ export function useTrialRegistrations(pagination?: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-            body: JSON.stringify({
-              trialDate,
-              trialTime,
-              bookingOrigin: "follow-up",
-              action: "reschedule",
-            }),
+          body: JSON.stringify({
+            trialDate,
+            trialTime,
+            bookingOrigin: "follow-up",
+            action: "reschedule",
+          }),
         });
         const data = await response.json();
 
