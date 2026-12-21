@@ -87,7 +87,7 @@
     | { ok: false; message: string };
 
     export type ManualTrialRequestResult =
-      | { ok: true; remark: string | null }
+      | { ok: true; remark: string | null; requestedTrialDate: string | null; requestedTrialTime: string | null }
       | { ok: false; message: string };
 
     export function validateManualTrialRequest(
@@ -107,7 +107,7 @@
           timeValue !== "");
 
       if (!hasAnyInput) {
-        return { ok: true, remark: null };
+        return { ok: true, remark: null, requestedTrialDate: null, requestedTrialTime: null };
       }
 
       if (!hasDate || !hasTime) {
@@ -136,6 +136,8 @@
       return {
         ok: true,
         remark: `Requested trial schedule: ${date} at ${time}.`,
+        requestedTrialDate: date,
+        requestedTrialTime: time,
       };
     }
 

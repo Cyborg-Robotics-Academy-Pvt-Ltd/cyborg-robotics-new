@@ -77,9 +77,6 @@ export type TrialRegistration = {
   /** Date and time requested by the parent before a booking is confirmed. */
   requestedTrialDate?: string;
   requestedTrialTime?: string;
-  /** Date and time requested by the parent before a booking is confirmed. */
-  requestedTrialDate?: string;
-  requestedTrialTime?: string;
   trialConfirmationEmailSentAt: number | null;
 
   /**
