@@ -78,7 +78,7 @@ const ACTIVE_CONTROL =
   "border-red-800 bg-red-800 text-white hover:border-red-800";
 const ACTIVE_INPUT_CONTROL =
   "border-red-300 bg-red-50/60 text-red-800 hover:border-red-400";
-const FILTER_OPTION_COUNT = 5;
+const FILTER_OPTION_COUNT = 3;
 const CalendarPicker = dynamic(
   () => import("@/components/ui/calendar").then((module) => module.Calendar),
   {
@@ -298,7 +298,7 @@ export function FilterBar({
       : []),
   ];
 
-  const activeFilterCount = activeFilters.length;
+  const activeFilterCount = activeFilters.filter((filter) => filter.key !== "status").length;
 
   return (
     <div role="search" aria-label="Filter enquiries" className="space-y-2">
@@ -365,6 +365,31 @@ export function FilterBar({
           </SelectContent>
         </Select>
 
+        <Select value={statusFilter} onValueChange={onStatusChange}>
+          <FilterTrigger
+            icon={CircleDot}
+            label="Filter by trial status"
+            placeholder="All statuses"
+            active={statusFilter !== "all"}
+            className="w-full sm:w-40"
+          />
+          <SelectContent>
+            <SelectItem value="all">All statuses</SelectItem>
+            {STATUS_FILTER_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <DateFilter
+          label="Trial slot date"
+          value={trialDateFilter}
+          onChange={onTrialDateChange}
+          icon={Calendar}
+        />
+
         <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
           <PopoverTrigger asChild>
             <button
@@ -390,22 +415,6 @@ export function FilterBar({
             <p className="text-sm font-semibold text-stone-900">
               More filters
             </p>
-            <Select value={statusFilter} onValueChange={onStatusChange}>
-              <FilterTrigger
-                icon={CircleDot}
-                label="Filter by trial status"
-                placeholder="All statuses"
-                active={statusFilter !== "all"}
-              />
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                {STATUS_FILTER_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
             <Select
               value={leadTempFilter}
               onValueChange={(value) => onLeadTempChange(value as LeadTempFilter)}
@@ -446,20 +455,12 @@ export function FilterBar({
                 ))}
               </SelectContent>
             </Select>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <DateFilter
-                label="Trial slot date"
-                value={trialDateFilter}
-                onChange={onTrialDateChange}
-                icon={Calendar}
-              />
-              <DateFilter
-                label="Follow-up date"
-                value={followUpDateFilter}
-                onChange={onFollowUpDateChange}
-                icon={CalendarClock}
-              />
-            </div>
+            <DateFilter
+              label="Follow-up date"
+              value={followUpDateFilter}
+              onChange={onFollowUpDateChange}
+              icon={CalendarClock}
+            />
             <div className="flex justify-end gap-2 border-t border-stone-100 pt-3">
               <button
                 type="button"

@@ -262,6 +262,8 @@ function mapRegistration(
     referralSource: data.referralSource || "",
     trialDate: data.trialDate || "",
     trialTime: data.trialTime || "",
+    requestedTrialDate: typeof data.requestedTrialDate === "string" ? data.requestedTrialDate : "",
+    requestedTrialTime: typeof data.requestedTrialTime === "string" ? data.requestedTrialTime : "",
     trialConfirmationEmailSentAt:
       getCreatedAtMillis(data.trialConfirmationEmailSentAt) || null,
     location,
@@ -544,10 +546,12 @@ export function useTrialRegistrations(pagination?: {
           status as TrialRegistration["status"],
           { status },
         );
+        return true;
       } catch (err) {
         console.error("Error updating status:", err);
         const studentName = registrations.find((item) => item.id === id)?.studentName || "Unknown student";
         alert(`Failed to update status for ${studentName}. Please try again.`);
+        return false;
       }
     },
     [patchRegistrationOptimistically, registrations],
@@ -699,9 +703,11 @@ export function useTrialRegistrations(pagination?: {
         await patchRegistration(id, {
           counsellorRemark: counsellorRemark.trim(),
         });
+        return true;
       } catch (err) {
         console.error("Error updating counsellor remark:", err);
         alert("Failed to save counsellor remark. Please try again.");
+        return false;
       }
     },
     [patchRegistration],

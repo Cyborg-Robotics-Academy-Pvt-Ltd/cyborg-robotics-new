@@ -5,10 +5,12 @@ import {
   AlertTriangle,
   BarChart3,
   CalendarClock,
+  ChevronDown,
   Inbox,
   History,
   Plus,
   RefreshCw,
+  Search,
 } from "lucide-react";
 
 import { useTrialRegistrations } from "@/components/hooks/useTrialRegistrations";
@@ -21,12 +23,29 @@ import { MobileList } from "@/components/trial-registrations/MobileList";
 import { EditDialog } from "@/components/trial-registrations/EditDialog";
 import { FollowUpDialog } from "@/components/trial-registrations/FollowUpDialog";
 import { ActivityDialog } from "@/components/trial-registrations/ActivityDialog";
+import { StudentTimelineDialog } from "@/components/trial-registrations/StudentTimelineDialog";
 import { DeleteAlertDialog } from "@/components/trial-registrations/DeleteAlertDialog";
 import { RescheduleDialog } from "@/components/trial-registrations/RescheduleDialog";
 import { ManualEnquiryDialog } from "@/components/trial-registrations/ManualEnquiryDialog";
 import { LocationFilter, TrialRegistration } from "./types";
 import { useAuth } from "@/lib/auth-context";
 import { SalesAnalytics } from "@/components/trial-registrations/SalesAnalytics";
+import toast from "react-hot-toast";
+import { STATUS_OPTIONS } from "@/app/enquire-form/constants";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const istYmd = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 const shiftYmd = (ymd: string, days: number) => {
@@ -132,7 +151,71 @@ const Page = () => {
     setSortDir,
   } = useRegistrationFilters(registrations, dateRange);
 
-  const filtered = matchingRegistrations;
+  const [todayTrialsOpen, setTodayTrialsOpen] = useState(false);
+  const [drawerRemarkDrafts, setDrawerRemarkDrafts] = useState<Record<string, string>>({});
+  const [openTodayTrialId, setOpenTodayTrialId] = useState<string | null>(null);
+  const [todayTrialSearch, setTodayTrialSearch] = useState("");
+  const [drawerTimeFilter, setDrawerTimeFilter] = useState("all");
+  const [todayTrialTime, setTodayTrialTime] = useState("");
+  const todayDate = istYmd(new Date());
+  const [drawerDateKey, setDrawerDateKey] = useState("today");
+  const drawerDateOptions = [
+    { key: "yesterday", label: "Yesterday", date: shiftYmd(todayDate, -1) },
+    { key: "today", label: "Today", date: todayDate },
+    { key: "tomorrow", label: "Tomorrow", date: shiftYmd(todayDate, 1) },
+  ];
+  const selectedDrawerDate = drawerDateOptions.find((option) => option.key === drawerDateKey) ?? drawerDateOptions[1];
+  const todayRemarkTimes = useMemo(() => {
+    const times = registrations.flatMap((registration) => {
+      const match = registration.remark?.match(
+        /Requested trial schedule:\s*(\d{4}-\d{2}-\d{2})\s+at\s+(\d{1,2}:\d{2})/i,
+      );
+      if (!match || match[1] !== todayDate) return [];
+      return [`${match[2].slice(0, 2).padStart(2, "0")}:${match[2].slice(3, 5)}`];
+    });
+    return [...new Set(times)].sort();
+  }, [registrations, todayDate]);
+  const todayTimeOptions = ["10:00", "18:00", ...todayRemarkTimes]
+    .filter((time, index, times) => time !== "11:00" && times.indexOf(time) === index);
+  const todayTrials = useMemo(
+    () => registrations
+      .filter((registration) =>
+        registration.trialDate === todayDate &&
+        Boolean(registration.trialTime) &&
+        registration.status !== "cancelled",
+      )
+      .sort((first, second) => first.trialTime.localeCompare(second.trialTime)),
+    [registrations, todayDate],
+  );
+  const drawerTrials = useMemo(
+    () => registrations
+      .filter((registration) =>
+        registration.trialDate === selectedDrawerDate.date &&
+        Boolean(registration.trialTime) &&
+        registration.status !== "cancelled",
+      )
+      .sort((first, second) => first.trialTime.localeCompare(second.trialTime)),
+    [registrations, selectedDrawerDate.date],
+  );
+  const searchedTodayTrials = useMemo(() => {
+    const term = todayTrialSearch.trim().toLowerCase();
+    if (!term) return drawerTrials;
+    return drawerTrials.filter((registration) =>
+      [registration.studentName, registration.locationName, registration.location, registration.trialTime]
+        .some((value) => value?.toLowerCase().includes(term)),
+    );
+  }, [drawerTrials, todayTrialSearch]);
+  const filtered = useMemo(() => {
+    if (!todayTrialTime || trialDateFilter !== todayDate) return matchingRegistrations;
+    return matchingRegistrations.filter((registration) => {
+      if (registration.trialTime === todayTrialTime) return true;
+      const match = registration.remark?.match(
+        /Requested trial schedule:\s*(\d{4}-\d{2}-\d{2})\s+at\s+(\d{1,2}:\d{2})/i,
+      );
+      if (!match || match[1] !== todayDate) return false;
+      return `${match[2].slice(0, 2).padStart(2, "0")}:${match[2].slice(3, 5)}` === todayTrialTime;
+    });
+  }, [matchingRegistrations, todayDate, todayTrialTime, trialDateFilter]);
   const hasActiveFilters =
     hasRegistrationFilters || datePreset !== "all";
 
@@ -332,6 +415,7 @@ const Page = () => {
   const [rescheduleTarget, setRescheduleTarget] =
     useState<TrialRegistration | null>(null);
   const [openTimelineId, setOpenTimelineId] = useState<string | null>(null);
+  const [detailsTarget, setDetailsTarget] = useState<TrialRegistration | null>(null);
   const [manualEnquiryOpen, setManualEnquiryOpen] = useState(false);
 
   const handleStatusChange = (id: string, status: string) => {
@@ -374,9 +458,14 @@ const Page = () => {
     if (canDelete) setDeleteTarget(registration);
   };
 
-  const applySavedView = (view: "needs-slot" | "today") => {
-    if (view === "needs-slot") setStatusFilter("not-booked");
-    if (view === "today") setTrialDateFilter(istYmd(new Date()));
+  const applyNeedsSlotView = () => {
+    setStatusFilter("not-booked");
+    setCurrentPage(1);
+  };
+
+  const applyTodayView = () => {
+    setTodayTrialTime("");
+    setTrialDateFilter(todayDate);
     setCurrentPage(1);
   };
 
@@ -395,12 +484,6 @@ const Page = () => {
 
   const toolbarActions = (
     <>
-      {activeView === "enquiries" && (
-        <span className="mr-auto text-xs text-stone-500" aria-live="polite">
-          Showing {resultCount ? (currentPage - 1) * enquiriesPerPage + 1 : 0}–
-          {Math.min(currentPage * enquiriesPerPage, resultCount)} of {resultCount}
-        </span>
-      )}
       <button
         type="button"
         onClick={refreshPage}
@@ -517,7 +600,7 @@ const Page = () => {
         <div className="mb-2 flex flex-wrap gap-2" aria-label="Saved enquiry views">
           <button
             type="button"
-            onClick={() => applySavedView("needs-slot")}
+            onClick={applyNeedsSlotView}
             aria-pressed={statusFilter === "not-booked"}
             className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${statusFilter === "not-booked" ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
           >
@@ -525,14 +608,275 @@ const Page = () => {
           </button>
           <button
             type="button"
-            onClick={() => applySavedView("today")}
-            aria-pressed={trialDateFilter === istYmd(new Date())}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${trialDateFilter === istYmd(new Date()) ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
+            onClick={applyTodayView}
+            aria-pressed={trialDateFilter === todayDate}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${trialDateFilter === todayDate ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
           >
             <CalendarClock aria-hidden className="h-3.5 w-3.5" />
             Today&apos;s Trials
+            <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-red-800">{todayTrials.length}</span>
           </button>
         </div>
+        {trialDateFilter === todayDate && (
+          <div className="mb-3 flex flex-wrap items-center gap-2" aria-label="Filter today’s trials by time">
+            <button
+              type="button"
+              onClick={() => { setTodayTrialTime(""); setCurrentPage(1); }}
+              aria-pressed={!todayTrialTime}
+              className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${!todayTrialTime ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
+            >
+              All times
+            </button>
+            {todayTimeOptions.map((time) => (
+              <button
+                key={time}
+                type="button"
+                onClick={() => { setTodayTrialTime(time); setCurrentPage(1); }}
+                aria-pressed={todayTrialTime === time}
+                className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${todayTrialTime === time ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"}`}
+              >
+                {new Date(`2000-01-01T${time}:00`).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setTodayTrialsOpen(true)}
+          aria-haspopup="dialog"
+          className="fixed bottom-5 right-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-red-800 px-4 text-sm font-semibold text-white shadow-lg transition hover:bg-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+        >
+          <CalendarClock aria-hidden className="h-4 w-4" />
+          Today&apos;s Trials
+          <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs tabular-nums">{todayTrials.length}</span>
+        </button>
+        <Dialog open={todayTrialsOpen} onOpenChange={setTodayTrialsOpen}>
+          <DialogContent
+            className="fixed inset-y-0 right-0 left-auto top-0 h-full w-full max-w-md translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none border-0 border-transparent p-0 sm:max-w-md"
+            overlayClassName="bg-black/40"
+          >
+            <div className="flex h-full min-h-0 flex-col bg-stone-50/70">
+              <DialogHeader className="gap-0.5 border-b border-red-900/20 bg-gradient-to-br from-[#7f1114] via-[#a81b1e] to-[#c7352c] px-4 py-1.5 pr-14 text-white">
+                <DialogTitle className="flex items-center gap-1.5 text-sm font-bold text-white">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-white/15 ring-1 ring-white/20">
+                    <CalendarClock aria-hidden className="h-3 w-3" />
+                  </span>
+                  {selectedDrawerDate.key === "today" ? "Today’s Trials" : `${selectedDrawerDate.label}’s Trials`}
+                  <span className="rounded-full bg-white/20 px-2.5 py-1 text-xs font-semibold tabular-nums text-white">{drawerTrials.length}</span>
+                </DialogTitle>
+                <DialogDescription className="pl-[30px] text-[10px] leading-3 text-white/80">
+                  {new Date(`${selectedDrawerDate.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="flex gap-2 border-b border-stone-200 bg-white px-4 py-3 sm:px-5" aria-label="Choose trial date">
+                {drawerDateOptions.map((option) => (
+                  <button
+                    key={option.key}
+                    type="button"
+                    onClick={() => {
+                      setDrawerDateKey(option.key);
+                      setDrawerTimeFilter("all");
+                    }}
+                    aria-pressed={drawerDateKey === option.key}
+                    className={`flex-1 rounded-lg border px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 ${drawerDateKey === option.key ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-red-200 hover:text-red-800"}`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {drawerTrials.length > 0 && (
+                <div className="grid grid-cols-2 gap-2 border-b border-stone-200 bg-white px-4 py-3">
+                  <div className="rounded-xl bg-red-50 px-3 py-2.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700">Bookings</p>
+                    <p className="mt-0.5 text-lg font-bold tabular-nums text-stone-900">{drawerTrials.length}</p>
+                  </div>
+                  <div className="rounded-xl bg-stone-50 px-3 py-2.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Show</p>
+                    <p className="mt-0.5 text-lg font-bold tabular-nums text-stone-900">{new Set(drawerTrials.map((registration) => registration.trialTime)).size}</p>
+                  </div>
+                </div>
+              )}
+              <div className="border-b border-stone-200 bg-white px-4 py-2 sm:px-5">
+                <label className="relative block">
+                  <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+                  <input
+                    type="search"
+                    value={todayTrialSearch}
+                    onChange={(event) => setTodayTrialSearch(event.target.value)}
+                    placeholder="Search student or center"
+                    aria-label="Search trials by student or center"
+                    className="h-8 w-full rounded-lg border border-stone-200 bg-stone-50 pl-9 pr-3 text-xs text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-red-400 focus:bg-white focus:ring-2 focus:ring-red-100"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-1.5 border-b border-stone-200 bg-white px-4 pb-2 sm:px-5" aria-label="Jump to trial time">
+                {[
+                  { value: "all", label: "All time" },
+                  { value: "10:00", label: "10:00 AM" },
+                  { value: "18:00", label: "6:00 PM" },
+                ].map((option) => {
+                  const hasBookings = option.value === "all" || searchedTodayTrials.some((registration) => registration.trialTime === option.value);
+                  const targetId = option.value === "all"
+                    ? "today-trials-timeline"
+                    : `today-trial-time-${option.value.replace(":", "-")}`;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      disabled={!hasBookings}
+                      aria-pressed={drawerTimeFilter === option.value}
+                      onClick={() => {
+                        setDrawerTimeFilter(option.value);
+                        const target = document.getElementById(targetId);
+                        if (option.value === "all") {
+                          document.getElementById("today-trials-timeline")?.scrollTo({ top: 0, behavior: "smooth" });
+                        } else {
+                          const timeline = document.getElementById("today-trials-timeline");
+                          if (timeline && target) {
+                            const targetTop = target.getBoundingClientRect().top - timeline.getBoundingClientRect().top + timeline.scrollTop;
+                            timeline.scrollTo({ top: targetTop - 12, behavior: "smooth" });
+                          }
+                        }
+                      }}
+                      className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 disabled:cursor-not-allowed disabled:opacity-40 ${drawerTimeFilter === option.value ? "border-red-800 bg-red-800 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-red-200 hover:text-red-800"}`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div id="today-trials-timeline" className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+                {searchedTodayTrials.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center">
+                    <p className="text-sm font-medium text-stone-700">
+                      {drawerTrials.length === 0
+                        ? `No trials booked for ${selectedDrawerDate.label.toLowerCase()}`
+                        : "No matching students"}
+                    </p>
+                    <p className="mt-1 text-xs text-stone-500">
+                      {drawerTrials.length === 0
+                        ? "Booked students will appear here."
+                        : "Try another name or center."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="relative space-y-4 pl-7 before:absolute before:bottom-2 before:left-[9px] before:top-2 before:w-px before:bg-gradient-to-b before:from-red-400 before:via-red-200 before:to-stone-200">
+                    {[...new Set(searchedTodayTrials.map((registration) => registration.trialTime))].map((time) => {
+                      const bookings = searchedTodayTrials.filter((registration) => registration.trialTime === time);
+                      return (
+                        <section id={`today-trial-time-${time.replace(":", "-")}`} key={time} className="relative scroll-mt-4" aria-label={`Trials at ${time}`}>
+                          <h3 className="relative mb-2 flex items-center gap-2 text-xs font-bold text-stone-900">
+                            <span aria-hidden className="absolute -left-[25px] top-0.5 h-3.5 w-3.5 rounded-full border-[3px] border-red-700 bg-white ring-2 ring-white" />
+                            {new Date(`2000-01-01T${time}:00`).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                            <span className="rounded-full bg-stone-200/80 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-stone-600">{bookings.length} {bookings.length === 1 ? "student" : "students"}</span>
+                          </h3>
+                          <ul className="space-y-1.5">
+                            {bookings.map((registration) => (
+                              <li key={registration.id} className={`rounded-lg border bg-white p-2.5 transition-colors ${openTodayTrialId === registration.id ? "border-red-200 shadow-md shadow-red-900/5" : "border-stone-200 shadow-sm hover:border-stone-300"}`}>
+                                <button
+                                  type="button"
+                                  aria-expanded={openTodayTrialId === registration.id}
+                                  aria-controls={`today-trial-details-${registration.id}`}
+                                  onClick={() => setOpenTodayTrialId((current) => current === registration.id ? null : registration.id)}
+                                  className="flex w-full items-center justify-between gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                                >
+                                  <span className="min-w-0">
+                                    <span className="block truncate text-xs font-semibold text-stone-900">{registration.studentName || "Student"}</span>
+                                    <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs">
+                                      {Number.isFinite(registration.age) && registration.age > 0 && (
+                                        <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-800 ring-1 ring-inset ring-red-100">
+                                          Age {registration.age}
+                                        </span>
+                                      )}
+                                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${registration.trialMode === "online" ? "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-100" : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-100"}`}>
+                                        {registration.trialMode === "online" ? "Online" : "Offline"}
+                                      </span>
+                                      {registration.trialMode !== "online" && (registration.locationName || registration.location) && (
+                                        <span className="truncate text-stone-500">{registration.locationName || registration.location}</span>
+                                      )}
+                                    </span>
+                                  </span>
+                                  <span className="flex shrink-0 items-center gap-2">
+                                    <span className="hidden rounded-full bg-stone-100 px-2 py-1 text-[10px] font-semibold capitalize text-stone-600 sm:inline">
+                                      {registration.status || "Booked"}
+                                    </span>
+                                    <ChevronDown aria-hidden className={`h-4 w-4 text-stone-500 transition-transform duration-200 ease-out ${openTodayTrialId === registration.id ? "rotate-180" : ""}`} />
+                                  </span>
+                                </button>
+                                <div
+                                  id={`today-trial-details-${registration.id}`}
+                                  aria-hidden={openTodayTrialId !== registration.id}
+                                  inert={openTodayTrialId !== registration.id}
+                                  className={`grid overflow-hidden transition-[grid-template-rows,opacity,margin] duration-200 ease-in-out motion-reduce:transition-none ${openTodayTrialId === registration.id ? "mt-3 grid-rows-[1fr] opacity-100" : "mt-0 grid-rows-[0fr] opacity-0"}`}
+                                >
+                                  <div className="min-h-0 overflow-hidden">
+                                    <div className="grid gap-3 border-t border-stone-100 pt-3">
+                                  <label className="grid gap-1.5 text-xs font-medium text-stone-600">
+                                    Status
+                                    <Select
+                                      value={registration.status || "__blank__"}
+                                      onValueChange={(value) => {
+                                        void updateStatus(registration.id, value === "__blank__" ? "" : value).then((saved) => {
+                                          if (saved) toast.success("Trial status updated.");
+                                        });
+                                      }}
+                                      disabled={!canModify}
+                                    >
+                                      <SelectTrigger className="h-9 w-full text-sm">
+                                        <SelectValue placeholder="Select status" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="__blank__">Clear status</SelectItem>
+                                        {STATUS_OPTIONS.map((option) => (
+                                          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  </label>
+                                  <label className="grid gap-1.5 text-xs font-medium text-stone-600">
+                                    Counsellor Remark
+                                    <textarea
+                                      value={drawerRemarkDrafts[registration.id] ?? registration.counsellorRemark ?? ""}
+                                      onChange={(event) => setDrawerRemarkDrafts((current) => ({
+                                        ...current,
+                                        [registration.id]: event.target.value,
+                                      }))}
+                                      disabled={!canModify}
+                                      maxLength={1000}
+                                      rows={2}
+                                      placeholder="Add counsellor remark"
+                                      className="w-full resize-y rounded-md border border-stone-200 bg-white px-2.5 py-2 text-sm font-normal text-stone-700 outline-none placeholder:text-stone-400 focus:border-red-400 focus:ring-2 focus:ring-red-100 disabled:bg-stone-50"
+                                    />
+                                  </label>
+                                  {canModify && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const remark = drawerRemarkDrafts[registration.id] ?? registration.counsellorRemark ?? "";
+                                        void updateCounsellorRemark(registration.id, remark).then((saved) => {
+                                          if (saved) toast.success("Counsellor remark saved.");
+                                        });
+                                      }}
+                                      className="justify-self-end rounded-md bg-red-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                                    >
+                                      Save remark
+                                    </button>
+                                  )}
+                                    </div>
+                                  </div>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         <div className="mb-3 min-w-0">
           <FilterBar
@@ -594,6 +938,7 @@ const Page = () => {
           <>
             <DesktopTable
               toolbarContent={toolbarActions}
+              resultCount={resultCount}
               registrations={paginatedRegistrations}
               hasShowRows={hasShowRows}
               canModify={canModify}
@@ -606,6 +951,7 @@ const Page = () => {
               onTimelineToggle={(id) =>
                 setOpenTimelineId((current) => (current === id ? null : id))
               }
+              onViewDetails={setDetailsTarget}
               sortField={sortField}
               sortDir={sortDir}
               onToggleSort={toggleSort}
@@ -635,6 +981,7 @@ const Page = () => {
               onTimelineToggle={(id) =>
                 setOpenTimelineId((current) => (current === id ? null : id))
               }
+              onViewDetails={setDetailsTarget}
               onStatusChange={handleStatusChange}
               onSalesSelectedCenterChange={updateSalesSelectedCenter}
               onLeadTempChange={updateLeadTemp}
@@ -670,11 +1017,6 @@ const Page = () => {
               </div>
 
               <div className="flex items-center justify-between gap-4">
-                <p className="text-sm text-stone-500">
-                  Page {currentPage} of {totalPages} · {resultCount}{" "}
-                  enquiries
-                </p>
-
                 {(totalPages > 1 || (isPaged && hasNextPage) || currentPage > 1) && <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -707,6 +1049,19 @@ const Page = () => {
         target={canModify ? editTarget : null}
         onClose={() => setEditTarget(null)}
         onSave={editRegistration}
+      />
+
+      <StudentTimelineDialog
+        registration={detailsTarget}
+        open={detailsTarget !== null}
+        onOpenChange={(open) => { if (!open) setDetailsTarget(null); }}
+        onLeadTempChange={async (id, value) => {
+          await updateLeadTemp(id, value);
+        }}
+        onLeadOutcomeChange={async (id, value) => {
+          await updateLeadOutcome(id, value);
+        }}
+        onFollowUp={(registration) => setFollowUpTarget(registration)}
       />
 
       <FollowUpDialog

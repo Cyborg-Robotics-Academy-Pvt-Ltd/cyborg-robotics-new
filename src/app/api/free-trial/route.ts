@@ -651,13 +651,17 @@ export async function POST(req: Request) {
 
         trialTime: null,
 
+        requestedTrialDate: manualScheduleResult.requestedTrialDate,
+
+        requestedTrialTime: manualScheduleResult.requestedTrialTime,
+
         status: "incomplete",
 
         nextFollowUpDate: null,
 
         ...salesAssignment,
 
-        remark: manualScheduleResult.remark ?? "",
+        remark: matchingRegistration?.data().remark ?? "",
 
         source: "website",
 

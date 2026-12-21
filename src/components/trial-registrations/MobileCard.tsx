@@ -81,6 +81,7 @@ type Props = {
   canAddTrialSlot: boolean;
   openTimelineId: string | null;
   onTimelineToggle: (id: string) => void;
+  onViewDetails: (registration: TrialRegistration) => void;
   canDelete: boolean;
   onStatusChange: (id: string, status: string) => void;
   onSalesSelectedCenterChange: (id: string, center: string | null) => void;
@@ -104,6 +105,7 @@ export function MobileCard({
   showContact,
   openTimelineId,
   onTimelineToggle,
+  onViewDetails,
   canAddTrialSlot,
   canDelete,
   onStatusChange,
@@ -219,6 +221,9 @@ export function MobileCard({
             >
               <History className="h-3.5 w-3.5" />
               Timeline
+            </button>
+            <button type="button" onClick={() => onViewDetails(registration)} className="ml-2 mt-1 rounded-md py-0.5 text-xs font-medium text-red-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40">
+              View details
             </button>
           </div>
         </div>

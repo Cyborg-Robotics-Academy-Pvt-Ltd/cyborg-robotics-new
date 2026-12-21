@@ -29,8 +29,10 @@ type Props = {
   density: "comfortable" | "compact";
   openTimelineId: string | null;
   onTimelineToggle: (id: string) => void;
+  onViewDetails: (registration: TrialRegistration) => void;
   canDelete: boolean;
   toolbarContent?: ReactNode;
+  resultCount: number;
   sortField: SortField;
   sortDir: SortDir;
   onToggleSort: (field: SortField) => void;
@@ -84,6 +86,7 @@ export function DesktopTable({
   sortDir,
   onToggleSort,
   toolbarContent,
+  resultCount,
   ...rowHandlers
 }: Props) {
   const topScrollRef = useRef<HTMLDivElement>(null);
@@ -268,6 +271,9 @@ export function DesktopTable({
             ))}
           </div>
         </details>
+        <span className="shrink-0 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold tabular-nums text-red-800" aria-live="polite">
+          {resultCount} enquiries
+        </span>
       </div>
       {hiddenColumnStyles && <style>{hiddenColumnStyles}</style>}
       <div className="max-h-[70vh] overflow-y-auto overscroll-contain rounded-2xl border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_16px_-4px_rgba(0,0,0,0.06)]">

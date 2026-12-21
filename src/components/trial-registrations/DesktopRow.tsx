@@ -76,6 +76,7 @@ type Props = {
   canAddTrialSlot: boolean;
   openTimelineId: string | null;
   onTimelineToggle: (id: string) => void;
+  onViewDetails: (registration: TrialRegistration) => void;
   canDelete: boolean;
   onStatusChange: (id: string, status: string) => void;
   onSalesSelectedCenterChange: (id: string, center: string | null) => void;
@@ -367,6 +368,7 @@ function DesktopRowImpl({
   canAddTrialSlot,
   openTimelineId,
   onTimelineToggle,
+  onViewDetails,
   canDelete,
   onStatusChange,
   onSalesSelectedCenterChange,
@@ -499,6 +501,9 @@ function DesktopRowImpl({
               >
                 <History aria-hidden className="h-3 w-3" />
                 {timelineOpen ? "Hide timeline" : "Timeline"}
+              </button>
+              <button type="button" onClick={() => onViewDetails(registration)} className="ml-2 mt-0.5 rounded text-[10px] font-medium text-red-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40">
+                View details
               </button>
             </div>
           </div>

@@ -14,6 +14,7 @@ type Props = {
   density: "comfortable" | "compact";
   openTimelineId: string | null;
   onTimelineToggle: (id: string) => void;
+  onViewDetails: (registration: TrialRegistration) => void;
   canDelete: boolean;
   onStatusChange: (id: string, status: string) => void;
   onSalesSelectedCenterChange: (id: string, center: string | null) => void;
