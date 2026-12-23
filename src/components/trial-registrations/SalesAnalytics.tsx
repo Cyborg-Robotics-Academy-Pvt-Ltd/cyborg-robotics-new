@@ -272,7 +272,7 @@ export function SalesAnalytics({
             "Unassigned center";
       addGroup(
         groups.center,
-        registration.trialMode === "online" ? "online" : centerId || "unassigned",
+        normalizeKey(centerName),
         centerName,
         wasConverted,
       );

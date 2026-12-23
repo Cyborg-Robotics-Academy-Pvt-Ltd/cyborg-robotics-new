@@ -8,6 +8,7 @@ import {
   requireEnquireFormEditor,
 } from "@/lib/enquire-form-access";
 import { OFFLINE_CENTERS } from "@/app/enquire-form/constants";
+import { syncEnquiryToGoogleSheet } from "@/lib/google-sheets-enquiries";
 
 export const runtime = "nodejs";
 
@@ -192,6 +193,13 @@ export async function PATCH(
         : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
+
+    try {
+      const updated = await registration.get();
+      await syncEnquiryToGoogleSheet(id, updated.data() ?? {});
+    } catch {
+      console.error("Unable to sync updated enquiry to Google Sheets.");
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

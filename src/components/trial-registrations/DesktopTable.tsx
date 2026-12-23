@@ -22,6 +22,7 @@ type Props = {
   registrations: TrialRegistration[];
   hasShowRows: boolean;
   canModify: boolean;
+  canEditType: boolean;
   trainerView: boolean;
   marketingView: boolean;
   showContact: boolean;
@@ -40,6 +41,7 @@ type Props = {
   onSalesSelectedCenterChange: (id: string, center: string | null) => void;
   onLeadTempChange: (id: string, value: string) => void;
   onLeadOutcomeChange: (id: string, value: string) => void;
+  onTrialModeChange: (id: string, value: "online" | "offline") => Promise<boolean>;
   onCounsellorRemarkSave: (id: string, value: string) => void;
   onCloseRemarkSave: (id: string, value: string) => void;
   onFollowUpClick: (registration: TrialRegistration) => void;
@@ -74,6 +76,7 @@ export function DesktopTable({
   registrations,
   hasShowRows,
   canModify,
+  canEditType,
   trainerView,
   marketingView,
   showContact,  
@@ -361,6 +364,7 @@ export function DesktopTable({
                   rowNumber={index + 1}
                   hasShowRows={hasShowRows}
                   canModify={canModify}
+                  canEditType={canEditType}
                   trainerView={trainerView}
                   marketingView={marketingView}
                   showContact={showContact}

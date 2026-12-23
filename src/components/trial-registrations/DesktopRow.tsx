@@ -70,6 +70,7 @@ type Props = {
   visibleColumnCount: number;
   hasShowRows: boolean;
   canModify: boolean;
+  canEditType: boolean;
   trainerView: boolean;
   marketingView: boolean;
   showContact: boolean;
@@ -82,6 +83,7 @@ type Props = {
   onSalesSelectedCenterChange: (id: string, center: string | null) => void;
   onLeadTempChange: (id: string, value: string) => void;
   onLeadOutcomeChange: (id: string, value: string) => void;
+  onTrialModeChange: (id: string, value: "online" | "offline") => Promise<boolean>;
   onCounsellorRemarkSave: (id: string, value: string) => void;
   onCloseRemarkSave: (id: string, value: string) => void;
   onFollowUpClick: (registration: TrialRegistration) => void;
@@ -362,6 +364,7 @@ function DesktopRowImpl({
   visibleColumnCount,
   hasShowRows,
   canModify,
+  canEditType,
   trainerView,
   marketingView,
   showContact,
@@ -374,6 +377,7 @@ function DesktopRowImpl({
   onSalesSelectedCenterChange,
   onLeadTempChange,
   onLeadOutcomeChange,
+  onTrialModeChange,
   onCounsellorRemarkSave,
   onCloseRemarkSave,
   onFollowUpClick,
@@ -426,14 +430,6 @@ function DesktopRowImpl({
   const [sendingTrialEmail, setSendingTrialEmail] = useState(false);
 
   const sendTrialEmail = async () => {
-    if (
-      !window.confirm(
-        `Send the online trial meeting link to ${registration.email}?`,
-      )
-    ) {
-      return;
-    }
-
     setSendingTrialEmail(true);
     await onSendTrialMeetingEmail(id);
     setSendingTrialEmail(false);
@@ -565,6 +561,22 @@ function DesktopRowImpl({
         {/* MODE */}
 
         <TableCell data-column="mode">
+          {canEditType ? (
+            <Select
+              value={registration.trialMode}
+              onValueChange={(value) => {
+                void onTrialModeChange(id, value as "online" | "offline");
+              }}
+            >
+              <SelectTrigger aria-label={`Type for ${registration.studentName}`} className="h-8 w-28 rounded-full text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="online">Online</SelectItem>
+                <SelectItem value="offline">Offline</SelectItem>
+              </SelectContent>
+            </Select>
+          ) : (
           <div
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset",
@@ -580,6 +592,7 @@ function DesktopRowImpl({
             )}
             {locationType === "online" ? "Online" : "Offline"}
           </div>
+          )}
         </TableCell>
 
         {/* TRIAL SLOT */}
@@ -610,7 +623,7 @@ function DesktopRowImpl({
                     <button
                       type="button"
                       onClick={() => void sendTrialEmail()}
-                      disabled={sendingTrialEmail || !registration.email}
+                      disabled={sendingTrialEmail || (!registration.email && !canAddTrialSlot)}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50",
                         focusRing,

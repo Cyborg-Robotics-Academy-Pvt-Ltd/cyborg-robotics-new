@@ -163,7 +163,7 @@ export default function TrialAvailabilityPage() {
       setHasOverride(configuredSlots !== undefined);
       setSlots(
         configuredSlots ??
-          getDefaultTrialSlots(mode, date),
+        getDefaultTrialSlots(mode, date),
       );
     } catch (loadError) {
       console.error("Unable to load trial availability:", loadError);
@@ -409,7 +409,7 @@ export default function TrialAvailabilityPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 p-4 sm:p-8">
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto max-w-auto">
         <header className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
           <Button
             variant="ghost"

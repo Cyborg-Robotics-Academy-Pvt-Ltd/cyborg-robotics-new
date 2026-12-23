@@ -171,14 +171,6 @@ export function MobileCard({
   };
 
   const sendTrialEmail = async () => {
-    if (
-      !window.confirm(
-        `Send the online trial meeting link to ${registration.email}?`,
-      )
-    ) {
-      return;
-    }
-
     setSendingTrialEmail(true);
     await onSendTrialMeetingEmail(registration.id);
     setSendingTrialEmail(false);
@@ -608,7 +600,7 @@ export function MobileCard({
                     <button
                       type="button"
                       onClick={() => void sendTrialEmail()}
-                      disabled={sendingTrialEmail || !registration.email}
+                      disabled={sendingTrialEmail || (!registration.email && !canAddTrialSlot)}
                       className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {sendingTrialEmail ? (

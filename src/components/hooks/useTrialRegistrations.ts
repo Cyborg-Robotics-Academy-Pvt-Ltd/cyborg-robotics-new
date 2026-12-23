@@ -260,8 +260,8 @@ function mapRegistration(
     programInterest:
       typeof data.programInterest === "string" ? data.programInterest : "",
     referralSource: data.referralSource || "",
-    trialDate: data.trialDate || "",
-    trialTime: data.trialTime || "",
+    trialDate: typeof data.trialDate === "string" ? data.trialDate : "",
+    trialTime: typeof data.trialTime === "string" ? data.trialTime : "",
     requestedTrialDate: typeof data.requestedTrialDate === "string" ? data.requestedTrialDate : "",
     requestedTrialTime: typeof data.requestedTrialTime === "string" ? data.requestedTrialTime : "",
     trialConfirmationEmailSentAt:
@@ -284,8 +284,8 @@ function mapRegistration(
         : data.trialDate && data.trialTime
           ? "booked"
           : "",
-    remark: data.remark || "",
-    counsellorRemark: data.counsellorRemark || "",
+    remark: typeof data.remark === "string" ? data.remark : "",
+    counsellorRemark: typeof data.counsellorRemark === "string" ? data.counsellorRemark : "",
     leadTemp: (data.leadTemp as LeadTemp) || "",
     nextFollowUpDate: data.nextFollowUpDate || "",
     followUpHistory,
@@ -753,6 +753,20 @@ export function useTrialRegistrations(pagination?: {
     [patchRegistrationOptimistically, registrations],
   );
 
+  const updateTrialMode = useCallback(
+    async (id: string, trialMode: TrialRegistration["trialMode"]) => {
+      try {
+        await patchRegistration(id, { trialMode });
+        return true;
+      } catch (err) {
+        console.error("Error updating trial type:", err);
+        alert("Failed to update trial type. Please try again.");
+        return false;
+      }
+    },
+    [patchRegistration],
+  );
+
   /* CLOSE REMARK */
 
   const updateCloseRemark = useCallback(
@@ -901,6 +915,7 @@ export function useTrialRegistrations(pagination?: {
     updateCounsellorRemark,
     updateLeadTemp,
     updateLeadOutcome,
+    updateTrialMode,
     updateCloseRemark,
     addFollowUp,
     updateFollowUp,

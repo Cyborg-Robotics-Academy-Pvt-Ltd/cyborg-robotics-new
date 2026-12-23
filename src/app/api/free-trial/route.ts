@@ -34,6 +34,7 @@ import {
   sha256,
   syncTrialBookingToGoogleCalendar,
 } from "@/lib/google-calendar";
+import { syncEnquiryToGoogleSheet } from "@/lib/google-sheets-enquiries";
 
 async function getAutomaticSalesAssignment() {
   try {
@@ -683,6 +684,12 @@ export async function POST(req: Request) {
       );
 
       await setDoc(registrationRef, registrationData, { merge: Boolean(matchingRegistration) });
+      try {
+        const saved = await adminDb.collection("freeTrialRegistrations").doc(registrationRef.id).get();
+        await syncEnquiryToGoogleSheet(registrationRef.id, saved.data() ?? registrationData);
+      } catch {
+        console.error("Unable to sync website enquiry to Google Sheets.");
+      }
 
       /* -------------------------------------------------------------------- */
       /* CACHE USER AS ALREADY ENQUIRED                                      */
@@ -909,6 +916,13 @@ export async function POST(req: Request) {
         );
       },
     );
+
+    try {
+      const saved = await adminDb.collection("freeTrialRegistrations").doc(registrationRef.id).get();
+      await syncEnquiryToGoogleSheet(registrationRef.id, saved.data() ?? registrationData);
+    } catch {
+      console.error("Unable to sync website enquiry to Google Sheets.");
+    }
 
     /* ====================================================================== */
     /* 10. UPDATE CACHE                                                       */

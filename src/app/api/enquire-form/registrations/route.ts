@@ -17,6 +17,7 @@ import {
   DEFAULT_ONLINE_TRIAL_SLOTS,
 } from "@/lib/trial-availability";
 import { sendTrialBookingEmails } from "@/lib/mailer";
+import { syncEnquiryToGoogleSheet } from "@/lib/google-sheets-enquiries";
 
 export const runtime = "nodejs";
 
@@ -207,6 +208,12 @@ export async function POST(request: Request) {
       );
       transaction.create(registration, registrationData);
     });
+
+    try {
+      await syncEnquiryToGoogleSheet(registration.id, registrationData);
+    } catch {
+      console.error("Unable to sync manual enquiry to Google Sheets.");
+    }
 
     try {
       await sendTrialBookingEmails({
