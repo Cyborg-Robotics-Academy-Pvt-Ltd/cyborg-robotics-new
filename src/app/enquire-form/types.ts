@@ -183,4 +183,6 @@ export type EditDraft = {
   trialDate: string;
   trialTime: string;
   location: string;
+  programInterest: string;
+  referralSource: string;
 };

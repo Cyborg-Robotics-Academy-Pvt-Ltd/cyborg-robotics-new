@@ -989,7 +989,7 @@ function DesktopRowImpl({
 
         {!trainerView && !marketingView && (canModify || canDelete) && (
           <TableCell data-column="actions" className="text-right">
-            <div className="flex items-center justify-end gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+            <div className="flex items-center justify-end gap-1 opacity-100">
               {showContact && registration.contactNumber && (
                 <a
                   href={phoneHref}

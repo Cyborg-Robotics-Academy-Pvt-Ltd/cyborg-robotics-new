@@ -113,4 +113,6 @@ export const EMPTY_DRAFT: EditDraft = {
   trialDate: "",
   trialTime: "",
   location: "",
+  programInterest: "",
+  referralSource: "",
 };

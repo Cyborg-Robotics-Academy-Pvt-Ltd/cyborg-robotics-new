@@ -841,35 +841,37 @@ export function useTrialRegistrations(pagination?: {
 
   const editRegistration = useCallback(
     async (target: TrialRegistration, draft: EditDraft): Promise<boolean> => {
-      if (!draft.studentName.trim() || !draft.contactNumber.trim()) {
-        alert("Student name and contact number are required.");
+      const ageNum = Number(draft.age);
+
+      if (draft.age !== "" && (!Number.isInteger(ageNum) || ageNum < 4 || ageNum > 18)) {
+        alert("Age must be between 4 and 18.");
         return false;
       }
 
-      const ageNum = Number(draft.age);
-
-      if (draft.age !== "" && Number.isNaN(ageNum)) {
-        alert("Age must be a number.");
+      const contactNumber = draft.contactNumber.trim();
+      if (contactNumber && !/^\d{10}$/.test(contactNumber)) {
+        alert("Contact number must be exactly 10 digits.");
+        return false;
+      }
+      const email = draft.email.trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        alert("Enter a valid email address.");
         return false;
       }
 
       try {
         const location = draft.location.trim();
 
-        /** Recalculate mode when location is changed. */
-        const locationResult = getTrialModeFromLocation(location);
-
         await patchRegistration(target.id, {
           studentName: draft.studentName.trim(),
-          age: draft.age === "" ? target.age : ageNum,
-          contactNumber: draft.contactNumber.trim(),
-          email: draft.email.trim(),
+          age: draft.age === "" ? 0 : ageNum,
+          contactNumber,
+          email,
           trialDate: draft.trialDate.trim(),
           trialTime: draft.trialTime.trim(),
           location,
-          trialMode: locationResult.trialMode,
-          locationId: locationResult.locationId,
-          locationName: locationResult.locationName,
+          programInterest: draft.programInterest.trim(),
+          referralSource: draft.referralSource.trim(),
         });
 
         return true;

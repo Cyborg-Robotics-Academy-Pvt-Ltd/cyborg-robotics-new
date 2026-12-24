@@ -196,3 +196,37 @@ export function getTrialModeFromCoordinates(
   };
 }
 
+/** Infer the trial mode from a manually entered location string. */
+export function getTrialModeFromLocation(location: string): Omit<TrialLocationResult, "distanceKm"> {
+  const normalizedLocation = location
+    .toLowerCase()
+    .trim()
+    .replace(/[,_/]+/g, " ")
+    .replace(/\s+/g, " ");
+
+  const centers = [
+    {
+      id: KALYANI_NAGAR_HQ.id,
+      name: "Kalyani Nagar, Pune",
+      keywords: ["kalyani nagar", "kalyani"],
+    },
+    {
+      id: "kharadi-pune",
+      name: "Kharadi, Pune",
+      keywords: ["kharadi"],
+    },
+    {
+      id: "magarpatta-pune",
+      name: "Magarpatta, Pune",
+      keywords: ["magarpatta", "magarpatta city"],
+    },
+  ];
+  const center = centers.find((candidate) =>
+    candidate.keywords.some((keyword) => normalizedLocation.includes(keyword)),
+  );
+
+  return center
+    ? { trialMode: "offline", locationId: center.id, locationName: center.name }
+    : { trialMode: "online", locationId: null, locationName: location.trim() ? "Online" : "" };
+}
+

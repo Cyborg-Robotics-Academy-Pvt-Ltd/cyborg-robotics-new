@@ -123,26 +123,27 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
     const payload: Record<string, unknown> = Object.fromEntries(
       formData.entries(),
     );
-    if (!selectedLocation) {
-      setError("Please select your location from the suggestions.");
+    const hasInput = [...formData.values()].some((value) => String(value).trim());
+    if (!hasInput) {
+      setError("Enter at least one enquiry detail before saving.");
       return;
     }
-    if (!trialDate || !trialTime) {
-      setError("Select a trial date and time before adding the enquiry.");
-      return;
+    if (selectedLocation) {
+      payload.location = selectedLocation.displayName;
+      payload.latitude = selectedLocation.lat;
+      payload.longitude = selectedLocation.lng;
+      payload.trialMode = trialMode;
+    } else {
+      payload.location = location.trim();
     }
-    payload.location = selectedLocation.displayName;
-    payload.latitude = selectedLocation.lat;
-    payload.longitude = selectedLocation.lng;
-    payload.trialMode = trialMode;
     payload.trialDate = trialDate;
     payload.trialTime = trialTime;
-    const age = Number(payload.age);
-    if (!Number.isInteger(age) || age < 4 || age > 18) {
+    const age = payload.age ? Number(payload.age) : null;
+    if (age !== null && (!Number.isInteger(age) || age < 4 || age > 18)) {
       setError("Student age must be between 4 and 18.");
       return;
     }
-    payload.age = age;
+    if (age !== null) payload.age = age;
     setSaving(true);
     setError("");
 
@@ -207,25 +208,24 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
           <div className="grid gap-4 rounded-2xl border border-gray-100 bg-gray-50/60 p-4 sm:col-span-2 sm:grid-cols-2 sm:p-5">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 sm:col-span-2">Student details</h3>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700 sm:col-span-2">
-              <span>Child&apos;s name <span aria-hidden="true" className="text-red-600">*</span></span>
-              <input name="studentName" required maxLength={120} placeholder="e.g., Aarav Patil" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none placeholder:text-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100" />
+              <span>Child&apos;s name</span>
+              <input name="studentName" maxLength={120} placeholder="e.g., Aarav Patil" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none placeholder:text-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100" />
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700">
-              <span>Age <span aria-hidden="true" className="text-red-600">*</span></span>
+              <span>Age</span>
               <input
                 name="age"
                 type="number"
                 min={4}
                 max={18}
                 step={1}
-                required
                 placeholder="Age in years"
                 className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
               />
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700">
-              <span>Contact number <span aria-hidden="true" className="text-red-600">*</span></span>
-              <input name="contactNumber" type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} required placeholder="Parent/guardian’s 10-digit number" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none placeholder:text-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100" />
+              <span>Contact number</span>
+              <input name="contactNumber" type="tel" inputMode="numeric" maxLength={10} placeholder="Parent/guardian’s 10-digit number" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none placeholder:text-stone-400 focus:border-red-500 focus:ring-2 focus:ring-red-100" />
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700 sm:col-span-2">
               <span>Email <span className="text-xs font-normal text-stone-400">(optional)</span></span>
@@ -236,18 +236,17 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
           <div className="grid gap-4 rounded-2xl border border-gray-100 bg-gray-50/60 p-4 sm:col-span-2 sm:grid-cols-2 sm:p-5">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 sm:col-span-2">Program and location</h3>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700">
-              <span>Program interest <span aria-hidden="true" className="text-red-600">*</span></span>
-              <select name="programInterest" required defaultValue="" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100">
-                <option value="" disabled>Select a program</option>
+              <span>Program interest</span>
+              <select name="programInterest" defaultValue="" className="h-11 rounded-md border border-gray-200 bg-white px-3 font-normal outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100">
+                <option value="">Select a program</option>
                 {PROGRAM_OPTIONS.map((program) => <option key={program} value={program}>{program}</option>)}
               </select>
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700">
-              <span>Neighborhood or city <span aria-hidden="true" className="text-red-600">*</span></span>
+              <span>Neighborhood or city</span>
               <div className="relative">
                 <input
                   name="location"
-                  required
                   maxLength={200}
                   autoComplete="off"
                   value={location}
@@ -305,11 +304,11 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
               )}
             </label>
             <fieldset className="grid gap-2 sm:col-span-2">
-              <legend className="mb-1 text-sm font-medium text-stone-700">How did you hear about us? <span aria-hidden="true" className="text-red-600">*</span></legend>
+              <legend className="mb-1 text-sm font-medium text-stone-700">How did you hear about us?</legend>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {REFERRAL_OPTIONS.map((option) => (
                   <label key={option} className="flex h-10 cursor-pointer items-center gap-2 rounded-md border border-gray-200 bg-white px-2 text-xs text-stone-700 hover:border-red-300">
-                    <input type="radio" name="referralSource" value={option} required className="accent-red-700" />
+                    <input type="radio" name="referralSource" value={option} className="accent-red-700" />
                     {option}
                   </label>
                 ))}
@@ -323,28 +322,26 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
             </h3>
             {!selectedLocation && (
               <p className="text-xs text-stone-500 sm:col-span-2">
-                Select a location from the suggestions above to enable trial booking.
+                Trial booking details can be added after choosing a location.
               </p>
             )}
             <fieldset className="grid gap-2 sm:col-span-2">
               <legend className="text-sm font-medium text-stone-700">
-                Trial type <span aria-hidden="true" className="text-red-600">*</span>
+                Trial type
               </legend>
               <div className="grid grid-cols-2 gap-3">
                 {(["online", "offline"] as const).map((mode) => (
                   <label
                     key={mode}
-                    className={`flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold capitalize transition ${
-                      trialMode === mode
+                    className={`flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold capitalize transition ${trialMode === mode
                         ? "border-red-700 bg-red-50 text-red-800 ring-1 ring-red-200"
                         : "border-stone-200 bg-white text-stone-700"
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
                       name="trialModeChoice"
                       value={mode}
-                      required
                       checked={trialMode === mode}
                       disabled={!selectedLocation}
                       onChange={() => setSelectedTrialMode(mode)}
@@ -356,13 +353,11 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
               </div>
             </fieldset>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700">
-              <span>Trial date <span aria-hidden="true" className="text-red-600">*</span></span>
+              <span>Trial date</span>
               <input
                 type="date"
                 min={getTomorrowDateInput()}
                 value={trialDate}
-                required
-                aria-required="true"
                 aria-label="Select a trial date"
                 onChange={(event) => {
                   setTrialDate(event.target.value);
@@ -377,14 +372,12 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-stone-700">
               <span>
-                Trial time <span aria-hidden="true" className="text-red-600">*</span>
+                Trial time
               </span>
               <input
                 type="time"
                 step="60"
                 value={trialTime}
-                required
-                aria-required="true"
                 aria-label="Select a trial time"
                 onChange={(event) => setTrialTime(event.target.value)}
                 disabled={!selectedLocation || !trialDate}
@@ -411,9 +404,9 @@ export function ManualEnquiryDialog({ open, onOpenChange }: Props) {
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={saving} className="bg-red-700 hover:bg-red-800">
+            <Button type="submit" disabled={saving} className="bg-red-700 hover:bg-red-800 text-white">
               {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Add enquiry
+              Save enquiry
             </Button>
           </DialogFooter>
         </form>
