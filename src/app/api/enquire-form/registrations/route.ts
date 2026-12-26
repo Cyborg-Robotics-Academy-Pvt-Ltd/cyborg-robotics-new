@@ -8,6 +8,7 @@ import {
 } from "@/lib/enquire-form-access";
 import {
   getTrialModeFromCoordinates,
+  getTrialModeFromLocation,
   KALYANI_NAGAR_HQ,
 } from "@/lib/trial-location";
 import { slotIdFor, validateSlotFields } from "@/lib/free-trial-validation";
@@ -59,13 +60,70 @@ export async function POST(request: Request) {
     const longitude = Number(body.longitude);
     const programInterest = getString(body.programInterest);
     const referralSource = getString(body.referralSource);
-    const age = Number(body.age);
+    const age = body.age === undefined || body.age === "" ? null : Number(body.age);
+
+    const hasAnyInput = [studentName, contactNumber, email, location, programInterest, referralSource,
+      getString(body.trialDate), getString(body.trialTime)].some(Boolean) || age !== null;
+    if (!hasAnyInput) {
+      return NextResponse.json(
+        { success: false, message: "Enter at least one enquiry detail before saving." },
+        { status: 400 },
+      );
+    }
 
     if (
-      !studentName ||
-      !Number.isInteger(age) ||
-      age < 4 ||
-      age > 18 ||
+      (age !== null && (!Number.isInteger(age) || age < 4 || age > 18)) ||
+      (contactNumber !== "" && !/^\d{10}$/.test(contactNumber)) ||
+      (email !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Please check the age, contact number, and email details." },
+        { status: 400 },
+      );
+    }
+
+    const trialDate = getString(body.trialDate);
+    const trialTime = getString(body.trialTime);
+    const isCompleteTrial = Boolean(
+      studentName && age !== null && contactNumber && location &&
+      PROGRAM_OPTIONS.has(programInterest) && trialDate && trialTime,
+    );
+
+    if (!isCompleteTrial) {
+      const locationResult = Number.isFinite(Number(body.latitude)) && Number.isFinite(Number(body.longitude))
+        ? getTrialModeFromCoordinates(Number(body.latitude), Number(body.longitude))
+        : getTrialModeFromLocation(location);
+      const registration = adminDb.collection("freeTrialRegistrations").doc();
+      const registrationData = {
+        studentName, age, contactNumber, email, programInterest, referralSource, location,
+        trialMode: body.trialMode === "online" || body.trialMode === "offline" ? body.trialMode : locationResult.trialMode,
+        locationId: location ? locationResult.locationId : null,
+        locationName: location ? locationResult.locationName : "",
+        preferredCenter: null, salesSelectedCenter: null,
+        trialDate: "", trialTime: "", trialConfirmationEmailSentAt: null,
+        bookingOrigin: "direct", status: "", remark: "", counsellorRemark: "",
+        leadTemp: "", nextFollowUpDate: null, followUpHistory: [], leadOutcome: "", closeRemark: "",
+        assignedTo: null, assignedToName: null, assignedToEmail: null,
+        source: "manual-entry", createdFrom: "enquire-form-manual-entry",
+        activityHistory: [{
+          id: crypto.randomUUID(), field: "recordCreated", oldValue: "",
+          newValue: "Manual enquiry draft created", createdAt: new Date().toISOString(),
+          updatedBy: actorName, updatedByEmail: user?.email || "",
+        }],
+        dateOfRegistration: registrationDateInIndia(),
+        createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+      };
+      await registration.create(registrationData);
+      try {
+        await syncEnquiryToGoogleSheet(registration.id, registrationData);
+      } catch {
+        console.error("Unable to sync manual enquiry draft to Google Sheets.");
+      }
+      return NextResponse.json({ success: true, id: registration.id, status: "" }, { status: 201 });
+    }
+
+    if (
+      age === null ||
       !/^\d{10}$/.test(contactNumber) ||
       (email !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
       !location ||
@@ -100,8 +158,6 @@ export async function POST(request: Request) {
               locationId: null,
               locationName: "Online",
             };
-    const trialDate = getString(body.trialDate);
-    const trialTime = getString(body.trialTime);
     if (!trialDate || !trialTime) {
       return NextResponse.json(
         { success: false, message: "Select both a trial date and time." },

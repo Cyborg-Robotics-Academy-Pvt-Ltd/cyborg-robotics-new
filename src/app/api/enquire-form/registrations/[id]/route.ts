@@ -9,6 +9,7 @@ import {
 } from "@/lib/enquire-form-access";
 import { OFFLINE_CENTERS } from "@/app/enquire-form/constants";
 import { syncEnquiryToGoogleSheet } from "@/lib/google-sheets-enquiries";
+import { getTrialModeFromLocation } from "@/lib/trial-location";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,8 @@ const EDITABLE_FIELDS = new Set([
   "trialDate",
   "trialTime",
   "location",
+  "programInterest",
+  "referralSource",
   "trialMode",
   "locationId",
   "locationName",
@@ -41,6 +44,8 @@ const STRING_FIELDS = new Set([
   "trialDate",
   "trialTime",
   "location",
+  "programInterest",
+  "referralSource",
   "trialMode",
   "locationName",
   "status",
@@ -111,6 +116,12 @@ export async function PATCH(
         { status: 403 },
       );
     }
+    if (Object.hasOwn(updates, "trialMode") && actor.role !== "admin") {
+      return NextResponse.json(
+        { success: false, message: "Only admins can update trial type." },
+        { status: 403 },
+      );
+    }
     if (
       actor.role === "trainer" &&
       (Object.keys(updates).length !== 1 || !Object.hasOwn(updates, "status"))
@@ -122,6 +133,14 @@ export async function PATCH(
         },
         { status: 403 },
       );
+    }
+
+    const normalizedUpdates: Record<string, unknown> = { ...updates };
+    if (typeof normalizedUpdates.location === "string" && !Object.hasOwn(normalizedUpdates, "trialMode")) {
+      const locationResult = getTrialModeFromLocation(normalizedUpdates.location);
+      normalizedUpdates.trialMode = locationResult.trialMode;
+      normalizedUpdates.locationId = locationResult.locationId;
+      normalizedUpdates.locationName = normalizedUpdates.location ? locationResult.locationName : "";
     }
 
     const { id } = await params;
@@ -140,7 +159,7 @@ export async function PATCH(
       "trialDate",
       "trialMode",
       "trialTime",
-    ].some((field) => Object.hasOwn(updates, field));
+    ].some((field) => Object.hasOwn(normalizedUpdates, field));
 
     const existingData = snapshot.data();
     const trackedFields = [
@@ -157,25 +176,25 @@ export async function PATCH(
     const actorName =
       user?.displayName?.trim() || user?.email?.split("@")[0] || actor.uid;
     const changedFields = trackedFields
-      .filter((field) => Object.hasOwn(updates, field))
-      .filter((field) => (existingData?.[field] ?? "") !== ((updates as Record<string, unknown>)[field] ?? ""))
+      .filter((field) => Object.hasOwn(normalizedUpdates, field))
+      .filter((field) => (existingData?.[field] ?? "") !== (normalizedUpdates[field] ?? ""))
       .map((field) => ({
         id: crypto.randomUUID(),
         field,
         oldValue: existingData?.[field] ?? "",
-        newValue: (updates as Record<string, unknown>)[field] ?? "",
+        newValue: normalizedUpdates[field] ?? "",
         createdAt: new Date().toISOString(),
         updatedBy: actorName,
         updatedByEmail: user?.email || "",
       }));
     const isFirstTrialBooking =
-      Object.hasOwn(updates, "trialDate") &&
-      typeof updates.trialDate === "string" &&
-      updates.trialDate.length > 0 &&
+      Object.hasOwn(normalizedUpdates, "trialDate") &&
+      typeof normalizedUpdates.trialDate === "string" &&
+      normalizedUpdates.trialDate.length > 0 &&
       !existingData?.trialDate;
 
     await registration.update({
-      ...updates,
+      ...normalizedUpdates,
       ...(isFirstTrialBooking
         ? {
             bookingOrigin:

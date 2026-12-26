@@ -305,15 +305,9 @@ export function DesktopTable({
               <TableRow className="hover:bg-transparent">
                 <TableHead data-column="number" className={NUMBER_TH}>#</TableHead>
                 <>
-                    <SortableHead
-                      label="Name"
-                      field="studentName"
-                      active={sortField}
-                      dir={sortDir}
-                      onClick={onToggleSort}
-                      className={STICKY_TH}
-                      column="student"
-                    />
+                    <TableHead data-column="student" className={STICKY_TH}>
+                      Name
+                    </TableHead>
                 {showContact && !trainerView && (
                   <TableHead data-column="contact" className={`${TH} w-[300px] min-w-[300px] max-w-[300px]`}>
                     Contact

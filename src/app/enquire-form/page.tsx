@@ -776,11 +776,12 @@ const Page = () => {
           type="button"
           onClick={() => setTodayTrialsOpen(true)}
           aria-haspopup="dialog"
-          className="fixed bottom-5 right-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-red-800 px-4 text-sm font-semibold text-white shadow-lg transition hover:bg-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+          aria-label={`Today's Trials, ${todayTrials.length}`}
+          title="Today's Trials"
+          className="fixed bottom-16 right-5 z-40 inline-flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-red-700 to-red-900 text-white shadow-[0_8px_24px_-6px_rgba(127,17,20,0.65)] ring-1 ring-red-950/10 transition duration-200 hover:scale-105 hover:shadow-[0_12px_28px_-6px_rgba(127,17,20,0.75)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
         >
-          <CalendarClock aria-hidden className="h-4 w-4" />
-          Today&apos;s Trials
-          <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs tabular-nums">{todayTrials.length}</span>
+          <CalendarClock aria-hidden className="h-5 w-5 drop-shadow-sm" />
+          <span className="absolute -right-2 -top-2 min-w-6 rounded-full border-2 border-white bg-white px-1.5 py-0.5 text-center text-xs font-bold tabular-nums text-red-800 shadow-md">{todayTrials.length}</span>
         </button>
         <Dialog open={todayTrialsOpen} onOpenChange={setTodayTrialsOpen}>
           <DialogContent
