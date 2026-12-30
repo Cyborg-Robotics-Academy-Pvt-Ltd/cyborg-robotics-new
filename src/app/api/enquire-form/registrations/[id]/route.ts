@@ -20,6 +20,7 @@ const EDITABLE_FIELDS = new Set([
   "email",
   "trialDate",
   "trialTime",
+  "trialMeetingLink",
   "location",
   "programInterest",
   "referralSource",
@@ -43,6 +44,7 @@ const STRING_FIELDS = new Set([
   "email",
   "trialDate",
   "trialTime",
+  "trialMeetingLink",
   "location",
   "programInterest",
   "referralSource",
@@ -81,6 +83,16 @@ function isValidUpdate(value: unknown): value is Record<string, unknown> {
       );
     }
     if (STRING_FIELDS.has(field)) {
+      if (field === "trialMeetingLink") {
+        if (typeof fieldValue !== "string" || fieldValue.length > 2048) return false;
+        if (!fieldValue) return true;
+        try {
+          const url = new URL(fieldValue);
+          return url.protocol === "https:" || url.protocol === "http:";
+        } catch {
+          return false;
+        }
+      }
       return (
         typeof fieldValue === "string" &&
         (!FIELD_OPTIONS[field] || FIELD_OPTIONS[field].has(fieldValue))

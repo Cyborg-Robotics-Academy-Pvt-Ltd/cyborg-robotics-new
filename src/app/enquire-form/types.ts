@@ -78,6 +78,7 @@ export type TrialRegistration = {
   requestedTrialDate?: string;
   requestedTrialTime?: string;
   trialConfirmationEmailSentAt: number | null;
+  trialMeetingLink?: string;
 
   /**
    * Actual location entered by the user.

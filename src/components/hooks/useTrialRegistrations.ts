@@ -266,6 +266,7 @@ function mapRegistration(
     requestedTrialTime: typeof data.requestedTrialTime === "string" ? data.requestedTrialTime : "",
     trialConfirmationEmailSentAt:
       getCreatedAtMillis(data.trialConfirmationEmailSentAt) || null,
+    trialMeetingLink: typeof data.trialMeetingLink === "string" ? data.trialMeetingLink : "",
     location,
     trialMode,
     locationId,
@@ -767,6 +768,13 @@ export function useTrialRegistrations(pagination?: {
     [patchRegistration],
   );
 
+  const updateTrialMeetingLink = useCallback(
+    async (id: string, trialMeetingLink: string) => {
+      await patchRegistration(id, { trialMeetingLink });
+    },
+    [patchRegistration],
+  );
+
   /* CLOSE REMARK */
 
   const updateCloseRemark = useCallback(
@@ -918,6 +926,7 @@ export function useTrialRegistrations(pagination?: {
     updateLeadTemp,
     updateLeadOutcome,
     updateTrialMode,
+    updateTrialMeetingLink,
     updateCloseRemark,
     addFollowUp,
     updateFollowUp,

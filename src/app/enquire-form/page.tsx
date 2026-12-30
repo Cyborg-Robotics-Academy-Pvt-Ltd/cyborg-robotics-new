@@ -123,6 +123,7 @@ const Page = () => {
     updateLeadTemp,
     updateLeadOutcome,
     updateTrialMode,
+    updateTrialMeetingLink,
     updateCloseRemark,
     addFollowUp,
     updateFollowUp,
@@ -508,7 +509,7 @@ const Page = () => {
     return sendTrialMeetingEmail(id);
   };
 
-  const shareMeetingLinkOnWhatsApp = () => {
+  const shareMeetingLinkOnWhatsApp = async () => {
     if (!meetingLinkTarget || !meetingLink.trim()) return;
     let url: URL;
     try {
@@ -524,6 +525,12 @@ const Page = () => {
     const phone = toWhatsAppPhone(meetingLinkTarget.contactNumber);
     if (!phone) {
       toast.error("This enquiry does not have a valid contact number.");
+      return;
+    }
+    try {
+      await updateTrialMeetingLink(meetingLinkTarget.id, url.toString());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to save the meeting link.");
       return;
     }
     const message = `Hi, here is the online trial session meeting link for ${meetingLinkTarget.studentName}: ${url.toString()}\n\nPlease join a few minutes before the session. We look forward to seeing you!\n\nCyborg Robotics Academy`;

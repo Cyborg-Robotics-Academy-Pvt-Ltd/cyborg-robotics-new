@@ -586,6 +586,16 @@ export function MobileCard({
                   {formatYMDDisplay(registration.trialDate)} · {formatTrialTime(registration.trialTime)}
                 </span>
               </span>
+              {registration.trialMode === "online" && registration.trialMeetingLink && (
+                <a
+                  href={registration.trialMeetingLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                >
+                  Join online trial
+                </a>
+              )}
               {!trainerView &&
                 canAddTrialSlot &&
                 registration.trialMode === "online" &&

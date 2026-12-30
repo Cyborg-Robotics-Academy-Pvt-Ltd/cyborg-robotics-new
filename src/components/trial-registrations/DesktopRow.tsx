@@ -609,6 +609,16 @@ function DesktopRowImpl({
                   · {formatTrialTime(registration.trialTime)}
                 </span>
               </div>
+              {registration.trialMode === "online" && registration.trialMeetingLink && (
+                <a
+                  href={registration.trialMeetingLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn("inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50", focusRing)}
+                >
+                  Join online trial
+                </a>
+              )}
               {!trainerView &&
                 canAddTrialSlot &&
                 registration.trialMode === "online" &&
